@@ -92,8 +92,8 @@
               <div class="customizer-group">
                 <span class="customizer-label">Bird</span>
                 <div class="bird-picker" role="group" aria-label="Choose bird character">
-                  <button class="bird-swatch is-active" type="button" data-bird="classic" title="Classic Cute Canary" aria-label="Classic Cute Canary">Cute</button>
-                  <button class="bird-swatch" type="button" data-bird="cyber" title="Cyber AI Pilot (with HUD visor)" aria-label="Cyber AI Pilot">Cyber</button>
+                  <button class="bird-swatch is-active" type="button" data-bird="cyber" title="Cyber AI Pilot (with HUD visor)" aria-label="Cyber AI Pilot">Cyber</button>
+                  <button class="bird-swatch" type="button" data-bird="classic" title="Classic Cute Canary" aria-label="Classic Cute Canary">Cute</button>
                   <button class="bird-swatch" type="button" data-bird="pixel" title="Retro 8-Bit Pixel Bird" aria-label="Retro 8-Bit Pixel Bird">Pixel</button>
                   <button class="bird-swatch" type="button" data-bird="royal" title="Crowned Royal Bird" aria-label="Crowned Royal Bird">Royal</button>
                 </div>
@@ -110,16 +110,16 @@
             </div>
           </div>
 
-          <div class="card card--model card--interactive" data-topic="model" role="button" tabindex="0" title="Click to learn what a Neural Network Policy & its parameters are">
+          <div class="card card--model card--interactive" data-topic="model" role="button" tabindex="0" title="Click to learn how neural network layers & parameters work">
             <div class="slider-row">
               <div>
                 <p class="card__label">
-                  Neural Net Size (MLP)
+                  AI Brain Size
                   <span class="learn-cue">Click to learn ↗</span>
                 </p>
-                <p id="parameter-label" class="card__value mono">64 params</p>
+                <p id="parameter-label" class="card__value mono">64 parameters</p>
               </div>
-              <span id="network-shape" class="pill mono">6 → 5 → 4 → 1</span>
+              <span id="network-shape" class="pill mono" title="Inputs → Hidden Layers → Flap Output">6 → 5 → 4 → 1</span>
             </div>
             <input
               id="parameter-slider"
@@ -128,7 +128,7 @@
               max="1000"
               step="1"
               value="64"
-              aria-label="Neural network parameter budget"
+              aria-label="AI brain parameter budget"
             />
             <div class="slider-ticks mono">
               <span>33 tiny</span>
@@ -136,12 +136,10 @@
               <span>256 mid</span>
               <span>1,000 max</span>
             </div>
-            <div class="arch-breakdown" aria-label="Parameter breakdown">
-              <p id="arch-formula" class="arch-breakdown__formula mono">
-                L1 6×5+5 (35) · L2 5×4+4 (24) · Out 4×1+1 (5)
-              </p>
+            <div class="arch-breakdown" aria-label="Layer breakdown">
+              <div id="arch-formula" class="layer-pills"></div>
               <p id="arch-explain" class="card__hint">
-                64 trainable numbers (weights + biases) act as the bird's reflex brain — like a tiny obstacle-avoidance controller in a self-driving car.
+                Parameters are tunable numbers inside each brain layer. Slide right to add more neurons (starts at 64).
               </p>
             </div>
           </div>

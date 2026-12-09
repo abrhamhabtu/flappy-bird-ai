@@ -203,7 +203,7 @@ const appState = {
   aiPaused: false,
   showVision: true,
   speedIndex: 0,
-  birdSkin: "classic",
+  birdSkin: "cyber",
   levelIndex: 1,
   playerScore: 0,
   playerBestScore: 0,
@@ -356,11 +356,24 @@ function sigmoid(value) {
   return 1 / (1 + Math.exp(-value));
 }
 
-function createPipe(index, seed) {
-  const minGapY = 64;
+function randomSeed() {
+  return Math.floor(Math.random() * 900000) + 100;
+}
+
+function createPipe(index, seed, prevGapY = null) {
+  const minGapY = 56;
   const pipeGap = currentPipeGap(index);
-  const maxGapY = GAME.height - GAME.floorHeight - pipeGap - 36;
-  const gapY = Math.round(lerp(minGapY, maxGapY, hashNoise(seed, index)));
+  const maxGapY = GAME.height - GAME.floorHeight - pipeGap - 34;
+  let r = hashNoise(seed * 1.37 + 19, index * 3.13 + 7);
+  let gapY = Math.round(lerp(minGapY, maxGapY, r));
+  if (prevGapY !== null && Math.abs(gapY - prevGapY) < 28) {
+    const alt = hashNoise(seed * 2.71 + 43, index * 5.7 + 11);
+    gapY = Math.round(lerp(minGapY, maxGapY, alt));
+  }
+  if (prevGapY !== null) {
+    gapY = clamp(gapY, prevGapY - 128, prevGapY + 128);
+    gapY = Math.round(clamp(gapY, minGapY, maxGapY));
+  }
   return {
     index,
     x: GAME.width + 56 + index * GAME.pipeSpacing,
@@ -404,7 +417,8 @@ class GameWorld {
     };
     this.pipes = [];
     for (let i = 0; i < 3; i += 1) {
-      this.pipes.push(createPipe(this.spawnIndex, this.seed));
+      const prev = this.pipes.length > 0 ? this.pipes[this.pipes.length - 1].gapY : null;
+      this.pipes.push(createPipe(this.spawnIndex, this.seed, prev));
       this.spawnIndex += 1;
     }
   }
@@ -486,7 +500,8 @@ class GameWorld {
     this.spawnAccumulator += lvl.scrollSpeed * dt;
     if (this.spawnAccumulator >= GAME.pipeSpacing) {
       this.spawnAccumulator -= GAME.pipeSpacing;
-      this.pipes.push(createPipe(this.spawnIndex, this.seed));
+      const prev = this.pipes.length > 0 ? this.pipes[this.pipes.length - 1].gapY : null;
+      this.pipes.push(createPipe(this.spawnIndex, this.seed, prev));
       this.spawnIndex += 1;
     }
 
@@ -653,28 +668,26 @@ class NeuralNet {
 
 function describeArchitecture(net) {
   const l1 = net.inputSize * net.hiddenA + net.hiddenA;
-  const parts = [`L1 ${net.inputSize}×${net.hiddenA}+${net.hiddenA} (${l1})`];
+  const parts = [`Layer 1 (${net.hiddenA} neurons): ${l1}`];
+  const pills = [{ label: `Layer 1 · ${net.hiddenA} neurons`, count: `${l1}` }];
   let outInputs = net.hiddenA;
   if (net.hiddenB > 0) {
     const l2 = net.hiddenA * net.hiddenB + net.hiddenB;
-    parts.push(`L2 ${net.hiddenA}×${net.hiddenB}+${net.hiddenB} (${l2})`);
+    parts.push(`Layer 2 (${net.hiddenB} neurons): ${l2}`);
+    pills.push({ label: `Layer 2 · ${net.hiddenB} neurons`, count: `${l2}` });
     outInputs = net.hiddenB;
   }
   const out = outInputs + 1;
-  parts.push(`Out ${outInputs}×1+1 (${out})`);
+  parts.push(`Flap Output: ${out}`);
+  pills.push({ label: "Output", count: `${out}` });
   if (net.extraParams > 0) {
-    parts.push(`Skip +${net.extraParams}`);
+    parts.push(`+${net.extraParams} shortcut`);
+    pills.push({ label: "Shortcuts", count: `+${net.extraParams}` });
   }
   const formula = parts.join(" · ");
-
-  const depthText = net.hiddenB > 0 ? "2 tanh hidden layers" : "1 tanh hidden layer";
-  const skipText =
-    net.extraParams > 0
-      ? ` plus ${net.extraParams} non-linear residual skip feature${net.extraParams === 1 ? "" : "s"}`
-      : "";
-  const explain = `${net.params} trainable Float32 weights & biases across ${depthText}${skipText} map 6 live sensors to a sigmoid flap probability.`;
-
-  return { formula, explain };
+  const layerCount = net.hiddenB > 0 ? "2 thinking layers" : "1 thinking layer";
+  const explain = `${net.params} tunable numbers across ${layerCount}. Slide right to add more neurons (starts at 64 default).`;
+  return { formula, pills, explain };
 }
 
 function createHeuristicNetwork(inputSize, targetParams) {
@@ -1040,12 +1053,14 @@ class EvolutionTrainer {
   }
 }
 
-const playerWorld = new GameWorld({ seed: 5, autoplay: false });
+const playerWorld = new GameWorld({ seed: randomSeed(), autoplay: false });
 const trainer = new EvolutionTrainer(Number(ui.parameterSlider.value));
 
 function updateArchitectureReadout() {
-  const { formula, explain } = describeArchitecture(trainer.bestNetwork);
-  ui.archFormula.textContent = formula;
+  const { pills, explain } = describeArchitecture(trainer.bestNetwork);
+  ui.archFormula.innerHTML = pills
+    .map((p) => `<span class="layer-pill">${p.label} <span>${p.count}</span></span>`)
+    .join("");
   ui.archExplain.textContent = explain;
   if (!ui.modal.hidden && activeTopic === "model") {
     renderTopicContent("model");
@@ -1062,11 +1077,7 @@ function setMode(mode) {
     mode === "ai"
       ? "36 agents evolve in background while the best policy plays live. Click game canvas to pause."
       : "Press Space, click, or tap the canvas to flap.";
-  if (playerWorld.phase === "dead" && playerWorld.deadTimer < 0.35) {
-    return;
-  }
-
-  playerWorld.reset(5, false);
+  playerWorld.reset(randomSeed(), false);
 }
 
 function activeWorld() {
@@ -1098,7 +1109,7 @@ function onPrimaryAction() {
     return;
   }
 
-  playerWorld.reset(5, false);
+  playerWorld.reset(randomSeed(), false);
 }
 
 function updatePlayer() {
@@ -1443,47 +1454,120 @@ function drawBackground(world) {
   ctx.closePath();
   ctx.fill();
 
-  // 5. Crisp ground track
+  // 5. Realistic layered natural terrain (lush grass blades, overhang shadow, topsoil & pebble earth)
   const floorY = GAME.height - GAME.floorHeight;
-  const sandGrad = ctx.createLinearGradient(0, floorY + 14, 0, GAME.height);
-  sandGrad.addColorStop(0, lvl.isNight ? "#6b6548" : "#e5db9c");
-  sandGrad.addColorStop(1, lvl.isNight ? "#4f4a34" : "#cdb96e");
-  ctx.fillStyle = sandGrad;
+  const scrollX = world.time * lvl.scrollSpeed;
+
+  // Stratified earth soil gradient
+  const soilGrad = ctx.createLinearGradient(0, floorY + 14, 0, GAME.height);
+  if (lvl.isNight) {
+    soilGrad.addColorStop(0, "#4a4332");
+    soilGrad.addColorStop(0.28, "#3e3729");
+    soilGrad.addColorStop(1, "#2a241b");
+  } else if (lvl.id === 2) {
+    soilGrad.addColorStop(0, "#b68c5a");
+    soilGrad.addColorStop(0.32, "#9d7447");
+    soilGrad.addColorStop(1, "#795632");
+  } else {
+    soilGrad.addColorStop(0, "#cfa96c");
+    soilGrad.addColorStop(0.3, "#bd9458");
+    soilGrad.addColorStop(0.7, "#a67d46");
+    soilGrad.addColorStop(1, "#8c6636");
+  }
+  ctx.fillStyle = soilGrad;
   ctx.fillRect(0, floorY + 14, GAME.width, GAME.floorHeight - 14);
 
-  // Grass top strip
-  ctx.fillStyle = lvl.isNight ? "#2e7d32" : "#6cc83b";
-  ctx.fillRect(0, floorY, GAME.width, 15);
-  ctx.fillStyle = lvl.isNight ? "#1b5e20" : "#4fa425";
-  ctx.fillRect(0, floorY + 13, GAME.width, 2.5);
-  ctx.fillStyle = lvl.isNight ? "#4caf50" : "#9be964";
-  ctx.fillRect(0, floorY, GAME.width, 2.5);
+  // Subtle horizontal earth strata waves
+  ctx.fillStyle = lvl.isNight ? "rgba(0,0,0,0.14)" : "rgba(110, 74, 34, 0.14)";
+  ctx.fillRect(0, floorY + 42, GAME.width, 16);
+  ctx.fillRect(0, floorY + 76, GAME.width, 22);
 
-  // Diagonal chevron grass stripes
-  ctx.save();
+  // Scrolling organic pebbles, stones & soil texture
+  const tileW = 96;
+  const pebbleOffset = scrollX % tileW;
+  const pebbles = [
+    [12, 28, 5, 3, 0.2],
+    [34, 46, 7, 4, -0.15],
+    [58, 32, 4, 2.5, 0.1],
+    [78, 54, 6, 3.5, -0.2],
+    [22, 72, 6, 3.5, 0.15],
+    [66, 82, 8, 4.5, -0.1],
+    [46, 66, 3.5, 2.2, 0.3],
+    [88, 34, 4.5, 2.8, -0.25],
+  ];
+  for (let rep = -1; rep < 5; rep += 1) {
+    const baseX = rep * tileW - pebbleOffset;
+    for (const [px, py, rx, ry, rot] of pebbles) {
+      ctx.save();
+      ctx.translate(baseX + px, floorY + py);
+      ctx.rotate(rot);
+      ctx.fillStyle = lvl.isNight ? "rgba(255,255,255,0.06)" : "rgba(88, 58, 28, 0.24)";
+      ctx.beginPath();
+      ctx.ellipse(0, 1, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = lvl.isNight ? "rgba(148,163,184,0.12)" : "rgba(245, 228, 188, 0.35)";
+      ctx.beginPath();
+      ctx.ellipse(-rx * 0.15, -ry * 0.2, rx * 0.78, ry * 0.72, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // Dark topsoil overhang shadow directly under the grass turf
+  const shadowGrad = ctx.createLinearGradient(0, floorY + 13, 0, floorY + 25);
+  shadowGrad.addColorStop(0, "rgba(38, 24, 10, 0.42)");
+  shadowGrad.addColorStop(1, "rgba(38, 24, 10, 0)");
+  ctx.fillStyle = shadowGrad;
+  ctx.fillRect(0, floorY + 13, GAME.width, 12);
+
+  // Rich layered grass turf base
+  const grassGrad = ctx.createLinearGradient(0, floorY, 0, floorY + 16);
+  if (lvl.isNight) {
+    grassGrad.addColorStop(0, "#43a047");
+    grassGrad.addColorStop(0.55, "#2e7d32");
+    grassGrad.addColorStop(1, "#1b5e20");
+  } else {
+    grassGrad.addColorStop(0, "#8ee853");
+    grassGrad.addColorStop(0.5, "#60bc2e");
+    grassGrad.addColorStop(1, "#3f8e1a");
+  }
+  ctx.fillStyle = grassGrad;
+  ctx.fillRect(0, floorY, GAME.width, 15);
+
+  // Crisp scalloped hanging grass fringe along bottom of turf
+  const tuftStep = 16;
+  const tuftShift = scrollX % tuftStep;
+  ctx.fillStyle = lvl.isNight ? "#1b5e20" : "#3f8e1a";
   ctx.beginPath();
-  ctx.rect(0, floorY + 2, GAME.width, 11);
-  ctx.clip();
-  ctx.fillStyle = lvl.isNight ? "#388e3c" : "#84db4f";
-  const stripeOffset = (world.time * lvl.scrollSpeed) % 24;
-  for (let x = -24; x < GAME.width + 32; x += 24) {
-    const sx = x - stripeOffset;
+  ctx.moveTo(-tuftStep, floorY + 14);
+  for (let x = -tuftStep; x < GAME.width + tuftStep * 2; x += tuftStep) {
+    const gx = x - tuftShift;
+    ctx.quadraticCurveTo(gx + tuftStep * 0.5, floorY + 20, gx + tuftStep, floorY + 14);
+  }
+  ctx.lineTo(GAME.width + tuftStep, floorY + 12);
+  ctx.lineTo(-tuftStep, floorY + 12);
+  ctx.closePath();
+  ctx.fill();
+
+  // Lush individual grass blades along the top edge
+  const bladeStep = 12;
+  const bladeShift = scrollX % bladeStep;
+  ctx.fillStyle = lvl.isNight ? "#4caf50" : "#a3f368";
+  for (let x = -bladeStep; x < GAME.width + bladeStep * 2; x += bladeStep) {
+    const bx = x - bladeShift;
     ctx.beginPath();
-    ctx.moveTo(sx, floorY + 13);
-    ctx.lineTo(sx + 8, floorY + 2);
-    ctx.lineTo(sx + 18, floorY + 2);
-    ctx.lineTo(sx + 10, floorY + 13);
+    ctx.moveTo(bx, floorY + 2);
+    ctx.lineTo(bx + 3, floorY - 4.5);
+    ctx.lineTo(bx + 5.5, floorY + 2);
     ctx.closePath();
     ctx.fill();
-  }
-  ctx.restore();
 
-  // Subtle sand grain lines
-  ctx.fillStyle = lvl.isNight ? "rgba(255, 255, 255, 0.08)" : "rgba(166, 144, 72, 0.32)";
-  const sandOffset = (world.time * 58) % 28;
-  for (let x = -28; x < GAME.width + 28; x += 28) {
-    ctx.fillRect(x - sandOffset, floorY + 24, 12, 2);
-    ctx.fillRect(x - sandOffset + 14, floorY + 46, 8, 2);
+    ctx.beginPath();
+    ctx.moveTo(bx + 5, floorY + 2);
+    ctx.lineTo(bx + 8.5, floorY - 3);
+    ctx.lineTo(bx + 10.5, floorY + 2);
+    ctx.closePath();
+    ctx.fill();
   }
 }
 
@@ -1641,47 +1725,106 @@ function drawAiVisionOverlay(world) {
 
   const gapCenterY = nextPipe.gapY + nextPipe.gap * 0.5;
   const targetX = nextPipe.x + GAME.pipeWidth * 0.5;
-  const birdX = world.bird.x;
+  const birdX = world.bird.x + 12;
   const birdY = world.bird.y;
   const prob = trainer.actionConfidence ?? 0;
+  const dy = Math.round(birdY - gapCenterY);
+  const dx = Math.max(0, Math.round(nextPipe.x - world.bird.x));
+  const aligned = Math.abs(dy) <= 14;
+  const isFlap = prob > 0.52;
+  const t = appState.visualTime;
+
+  const accent = isFlap ? "#fbbf24" : aligned ? "#34d399" : "#38bdf8";
 
   ctx.save();
 
-  // Highlight gap target zone
-  ctx.fillStyle = "rgba(56, 189, 248, 0.08)";
+  // Soft glowing target corridor inside gap
+  const corridorGrad = ctx.createLinearGradient(nextPipe.x, nextPipe.gapY, nextPipe.x, nextPipe.gapY + nextPipe.gap);
+  corridorGrad.addColorStop(0, "rgba(251, 113, 133, 0.14)");
+  corridorGrad.addColorStop(0.5, "rgba(56, 189, 248, 0.14)");
+  corridorGrad.addColorStop(1, "rgba(251, 113, 133, 0.14)");
+  ctx.fillStyle = corridorGrad;
   ctx.fillRect(nextPipe.x, nextPipe.gapY, GAME.pipeWidth, nextPipe.gap);
 
-  // Dashed sightline to gap center
-  ctx.setLineDash([4, 4]);
-  ctx.strokeStyle = prob > 0.52 ? "rgba(251, 191, 36, 0.85)" : "rgba(56, 189, 248, 0.72)";
-  ctx.lineWidth = 1.5;
+  // Top & bottom clearance scanlines
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.34)";
+  ctx.lineWidth = 1;
+  ctx.setLineDash([2, 4]);
   ctx.beginPath();
-  ctx.moveTo(birdX + 12, birdY);
+  ctx.moveTo(birdX, birdY);
+  ctx.lineTo(nextPipe.x + 4, nextPipe.gapY + 2);
+  ctx.moveTo(birdX, birdY);
+  ctx.lineTo(nextPipe.x + 4, nextPipe.gapY + nextPipe.gap - 2);
+  ctx.stroke();
+
+  // Primary animated sightline beam
+  ctx.strokeStyle = accent;
+  ctx.globalAlpha = 0.85;
+  ctx.lineWidth = 1.6;
+  ctx.setLineDash([5, 4]);
+  ctx.lineDashOffset = -t * 36;
+  ctx.beginPath();
+  ctx.moveTo(birdX, birdY);
   ctx.lineTo(targetX, gapCenterY);
   ctx.stroke();
-
-  // Top & bottom clearance lines
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(birdX + 10, birdY);
-  ctx.lineTo(nextPipe.x, nextPipe.gapY);
-  ctx.moveTo(birdX + 10, birdY);
-  ctx.lineTo(nextPipe.x, nextPipe.gapY + nextPipe.gap);
-  ctx.stroke();
-
   ctx.setLineDash([]);
 
-  // Gap center reticle
-  ctx.strokeStyle = "#38bdf8";
-  ctx.lineWidth = 1.5;
+  // Flowing sensor data pulses traveling from bird to gap center
+  for (let i = 0; i < 3; i += 1) {
+    const p = (t * 1.4 + i / 3) % 1;
+    const px = lerp(birdX, targetX, p);
+    const py = lerp(birdY, gapCenterY, p);
+    ctx.fillStyle = "#ffffff";
+    ctx.globalAlpha = Math.sin(p * Math.PI) * 0.9;
+    ctx.beginPath();
+    ctx.arc(px, py, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // Animated rotating cyber target reticle at gap center
+  ctx.save();
+  ctx.translate(targetX, gapCenterY);
+  const pulse = 1 + Math.sin(t * 7) * 0.12;
+
+  // Outer rotating segmented lock ring
+  ctx.save();
+  ctx.rotate(t * 2.2);
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 1.6;
+  for (let a = 0; a < 4; a += 1) {
+    ctx.beginPath();
+    ctx.arc(0, 0, 10.5 * pulse, a * (Math.PI / 2) + 0.25, a * (Math.PI / 2) + 1.15);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Inner glowing target core
+  ctx.fillStyle = aligned ? "rgba(52, 211, 153, 0.32)" : "rgba(56, 189, 248, 0.28)";
   ctx.beginPath();
-  ctx.arc(targetX, gapCenterY, 5, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.fillStyle = "#e0f2fe";
-  ctx.beginPath();
-  ctx.arc(targetX, gapCenterY, 2, 0, Math.PI * 2);
+  ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
   ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath();
+  ctx.arc(0, 0, 2.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Live compact HUD readout pill beside reticle
+  const tagText = aligned ? `${dx}px · LOCKED` : `${dx}px · ${dy > 0 ? "↓" : "↑"}${Math.abs(dy)}`;
+  ctx.font = '700 8px "JetBrains Mono", monospace';
+  const tw = ctx.measureText(tagText).width + 10;
+  const tagX = clamp(targetX - tw / 2, 8, GAME.width - tw - 8);
+  const tagY = clamp(gapCenterY - 24, 62, GAME.height - GAME.floorHeight - 24);
+  roundRectPath(ctx, tagX, tagY, tw, 14, 5);
+  ctx.fillStyle = "rgba(12, 28, 42, 0.78)";
+  ctx.fill();
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = "#f8fafc";
+  ctx.textAlign = "center";
+  ctx.fillText(tagText, tagX + tw / 2, tagY + 10);
 
   ctx.restore();
 }
@@ -1889,103 +2032,92 @@ function drawBird(world) {
 }
 
 function drawClassicCuteBird(wingTimer, isDead) {
-  // 1. Layered soft tail feathers
-  ctx.strokeStyle = "#4a250b";
-  ctx.lineWidth = 1.45;
-  ctx.lineJoin = "round";
-  ctx.fillStyle = "#ea580c";
+  // Extra adorable, chubby kawaii canary!
+  // 1. Tiny stubby cute tail
+  ctx.fillStyle = "#fbbf24";
+  ctx.strokeStyle = "#5c2c0c";
+  ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.moveTo(-12, -2);
-  ctx.quadraticCurveTo(-20, -6.5, -19.5, -1);
-  ctx.quadraticCurveTo(-17, 1, -11, 1);
+  ctx.moveTo(-12, 0);
+  ctx.quadraticCurveTo(-18.5, -3.5, -17.5, 1.5);
+  ctx.quadraticCurveTo(-17, 5.5, -11, 4);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = "#f59e0b";
+  // 2. Super cute tiny sprout curl on top of head
+  ctx.fillStyle = "#fde047";
   ctx.beginPath();
-  ctx.moveTo(-12, 0.5);
-  ctx.quadraticCurveTo(-20.5, 2, -18, 6);
-  ctx.quadraticCurveTo(-14, 6.2, -10.5, 4);
+  ctx.moveTo(-2, -11.5);
+  ctx.quadraticCurveTo(-5, -17, -0.5, -15.8);
+  ctx.quadraticCurveTo(3, -15, 2.5, -11.2);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
 
-  // 2. Soft double-curl head tuft
-  ctx.fillStyle = "#facc15";
-  ctx.beginPath();
-  ctx.moveTo(-4, -10.5);
-  ctx.quadraticCurveTo(-7.5, -16.5, -2.2, -15.2);
-  ctx.quadraticCurveTo(0, -17.2, 2.8, -14.2);
-  ctx.quadraticCurveTo(4.2, -12, 3.2, -10.2);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  // 3. Plump, studio-shaded rounded body
-  const bodyGrad = ctx.createRadialGradient(-3.5, -5.5, 2, 0, 2.5, 18);
-  bodyGrad.addColorStop(0, "#fef9c3");
-  bodyGrad.addColorStop(0.32, "#fde047");
-  bodyGrad.addColorStop(0.72, "#f59e0b");
-  bodyGrad.addColorStop(1, "#c2410c");
+  // 3. Extra plump, chubby round pastel-golden body
+  const bodyGrad = ctx.createRadialGradient(-3, -5, 2, 0, 2, 17);
+  bodyGrad.addColorStop(0, "#fefce8");
+  bodyGrad.addColorStop(0.35, "#fef08a");
+  bodyGrad.addColorStop(0.75, "#facc15");
+  bodyGrad.addColorStop(1, "#f59e0b");
 
   ctx.fillStyle = bodyGrad;
-  ctx.strokeStyle = "#451a03";
-  ctx.lineWidth = 1.85;
+  ctx.strokeStyle = "#5c2c0c";
+  ctx.lineWidth = 1.8;
   ctx.beginPath();
-  ctx.ellipse(0, 0, 16, 12.2, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 0, 15.2, 13.0, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
-  // Clipped internal anatomical shading (cream chest, feather tufts, rim light, wing cast shadow)
+  // Soft marshmallow cream belly + sunlit top shine
   ctx.save();
   ctx.beginPath();
-  ctx.ellipse(0, 0, 15, 11.2, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 0, 14.2, 12.0, 0, 0, Math.PI * 2);
   ctx.clip();
-
-  // Soft cream belly
-  ctx.fillStyle = "#fffbeb";
+  ctx.fillStyle = "#fffef5";
   ctx.beginPath();
-  ctx.ellipse(3, 8.6, 11.5, 6, -0.05, 0, Math.PI * 2);
+  ctx.ellipse(2, 9.2, 11.5, 6.2, 0, 0, Math.PI * 2);
   ctx.fill();
-
-  // Subtle U-shaped chest feather detail
-  ctx.strokeStyle = "rgba(217, 119, 6, 0.25)";
-  ctx.lineWidth = 1;
+  ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
   ctx.beginPath();
-  ctx.arc(4, 6.2, 2.2, 0.15, Math.PI - 0.15);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(8.5, 5.8, 2.0, 0.15, Math.PI - 0.15);
-  ctx.stroke();
-
-  // Specular sunlit rim highlight along top back
-  ctx.fillStyle = "rgba(255, 255, 255, 0.5)";
-  ctx.beginPath();
-  ctx.ellipse(-2.5, -7.2, 9.2, 2.9, -0.14, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Soft cast shadow under wing
-  ctx.fillStyle = "rgba(120, 53, 15, 0.16)";
-  ctx.beginPath();
-  ctx.ellipse(-4.5, 4.5, 7.5, 3.6, 0.08, 0, Math.PI * 2);
+  ctx.ellipse(-2.5, -7.5, 8.5, 3, -0.1, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
-  // 4. Multi-feather layered wing
-  drawLayeredWing(wingTimer, isDead, ["#ffffff", "#fef9c3", "#fcd34d"], "#6b3710");
+  // 4. Cute soft flutter wing
+  drawLayeredWing(wingTimer, isDead, ["#ffffff", "#fefce8", "#fef08a"], "#78350f");
 
-  // 5. Lifelike glossy eye with warm amber iris ring
-  drawGlossyEye(6.4, -3.2, 5.5, "#451a03", "#d97706", isDead);
+  // 5. Huge adorable kawaii sparkling eye!
+  drawGlossyEye(5.8, -3.2, 6.1, "#5c2c0c", "#92400e", isDead);
 
-  // Rosy cheek blush
-  ctx.fillStyle = "rgba(251, 113, 133, 0.38)";
+  // Big sweet rosy pink blush cheek
+  ctx.fillStyle = "rgba(251, 113, 133, 0.48)";
   ctx.beginPath();
-  ctx.ellipse(4.8, 2.8, 3.4, 2.0, 0, 0, Math.PI * 2);
+  ctx.ellipse(3.8, 3.4, 3.8, 2.2, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // 6. Sculpted glossy coral beak with nostril dot
-  drawRoundedBeak("#fb7145", "#ea580c", "#451a03");
+  // 6. Tiny sweet button beak
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "#5c2c0c";
+  ctx.lineWidth = 1.45;
+  ctx.fillStyle = "#fb923c";
+  ctx.beginPath();
+  ctx.moveTo(11.2, -0.8);
+  ctx.quadraticCurveTo(17.5, -0.6, 18.6, 1.8);
+  ctx.quadraticCurveTo(16.2, 4.0, 11.0, 3.4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#f97316";
+  ctx.beginPath();
+  ctx.moveTo(11.2, 3.2);
+  ctx.quadraticCurveTo(15.2, 3.4, 16.5, 4.4);
+  ctx.quadraticCurveTo(14.0, 5.8, 11.2, 5.2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
 }
 
 function drawLayeredWing(wingTimer, isDead, stops, outline) {
@@ -2525,7 +2657,7 @@ function syncUi() {
       ? "Click game canvas to resume"
       : 'Click "Watch AI Learn" to evolve';
 
-  ui.parameterLabel.textContent = `${trainer.bestNetwork.params} params`;
+  ui.parameterLabel.textContent = `${trainer.bestNetwork.params} parameters`;
   ui.networkShape.textContent = trainer.bestNetwork.label;
   ui.generation.textContent = String(trainer.generation);
   ui.playerScore.textContent = String(playerWorld.score);
@@ -2695,7 +2827,7 @@ ui.parameterSlider.addEventListener("input", (event) => {
     return;
   }
 
-  playerWorld.reset(5, false);
+  playerWorld.reset(randomSeed(), false);
   updateArchitectureReadout();
 });
 
@@ -3044,7 +3176,7 @@ ui.levelPills.forEach((btn) => {
     appState.trail = [];
     ui.levelPills.forEach((el) => el.classList.toggle("is-active", el === btn));
     trainer.setParamBudget(Number(ui.parameterSlider.value));
-    playerWorld.reset(5, false);
+    playerWorld.reset(randomSeed(), false);
   });
 });
 ui.modalClose.addEventListener("click", () => setModalOpen(false));
@@ -3058,6 +3190,20 @@ ui.topicTabs.forEach((tab) => {
   tab.addEventListener("click", () => {
     renderTopicContent(tab.dataset.tab);
   });
+});
+
+// Click anywhere outside the left drawer to close it (unless clicking a [data-topic] trigger)
+document.addEventListener("pointerdown", (event) => {
+  if (ui.modal.hidden) {
+    return;
+  }
+  if (ui.modal.contains(event.target)) {
+    return;
+  }
+  if (event.target.closest("[data-topic]")) {
+    return;
+  }
+  setModalOpen(false);
 });
 
 // Wire every clickable [data-topic] card, KPI, telemetry row, and chart

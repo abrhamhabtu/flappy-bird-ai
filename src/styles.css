@@ -603,16 +603,29 @@ input[type="range"]::-moz-range-thumb {
   border-top: 1px solid rgba(18, 43, 58, 0.08);
 }
 
-.arch-breakdown__formula {
-  margin: 0;
-  font-size: 0.72rem;
-  font-weight: 600;
+.layer-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 5px;
+}
+
+.layer-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.66rem;
+  font-weight: 700;
   color: #0c4a6e;
-  background: rgba(224, 242, 254, 0.75);
-  border: 1px solid rgba(14, 165, 233, 0.22);
-  border-radius: 9px;
-  padding: 5px 9px;
-  line-height: 1.4;
+  background: rgba(224, 242, 254, 0.85);
+  border: 1px solid rgba(14, 165, 233, 0.24);
+  border-radius: 7px;
+  padding: 3px 6px;
+}
+
+.layer-pill span {
+  font-family: var(--font-mono);
+  color: #0369a1;
 }
 
 /* AI RUNTIME STACK CARD */
@@ -1237,23 +1250,23 @@ input[type="range"]::-moz-range-thumb {
   box-shadow: 0 0 6px rgba(56, 189, 248, 0.7);
 }
 
-/* NON-BLOCKING SIDE DRAWER (Game stays 100% visible & live on the left!) */
+/* NON-BLOCKING LEFT SIDE DRAWER (Covers left panel — Game + Right Telemetry stay 100% visible!) */
 .drawer {
   position: fixed;
   top: 12px;
-  right: 12px;
+  left: 12px;
   bottom: 12px;
-  width: min(440px, calc(100vw - 24px));
+  width: min(416px, calc(100vw - 24px));
   z-index: 50;
   display: flex;
   pointer-events: auto;
-  animation: drawer-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: drawer-in-left 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-@keyframes drawer-in {
+@keyframes drawer-in-left {
   from {
     opacity: 0;
-    transform: translateX(22px);
+    transform: translateX(-22px);
   }
   to {
     opacity: 1;
@@ -1270,14 +1283,14 @@ input[type="range"]::-moz-range-thumb {
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: rgba(248, 252, 255, 0.97);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
-  border: 1px solid rgba(14, 165, 233, 0.28);
-  border-radius: 22px;
+  background: rgba(250, 253, 255, 0.97);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(14, 165, 233, 0.26);
+  border-radius: 24px;
   padding: 16px 18px;
   box-shadow:
-    -12px 0 42px rgba(12, 34, 52, 0.18),
+    14px 0 44px rgba(12, 34, 52, 0.16),
     0 20px 56px rgba(12, 34, 52, 0.14);
   overflow: hidden;
 }
