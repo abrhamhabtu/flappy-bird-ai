@@ -2806,63 +2806,98 @@ function renderTopicContent(topic) {
   const { formula } = describeArchitecture(net);
 
   if (topic === "model") {
-    ui.modalTitle.textContent = "What's Inside the AI Brain?";
+    ui.modalTitle.textContent = "1. Inside the AI Brain (Model & Params)";
+    const layer2Row =
+      net.hiddenB > 0
+        ? `
+          <div class="decoder-item">
+            <span class="decoder-num">${net.hiddenB}</span>
+            <div class="decoder-text">
+              <strong>Layer 2 — Strategy Combiners</strong>
+              <span>${net.hiddenB} deeper neurons combine Layer 1's signals into smarter reflexes (e.g. "pipe is close AND I'm rising → don't flap!").</span>
+            </div>
+          </div>
+        `
+        : "";
+
     ui.modalContent.innerHTML = `
       <div class="vis-card">
         <p class="vis-card__title">
-          <span>Simple Idea: 6 Eyes → ${net.params} Numbers → Flap?</span>
+          <span>What Does <span class="mono">${net.label}</span> Mean?</span>
           <span class="badge badge--emerald">MLP</span>
         </p>
         <p class="vis-card__lead">
-          The bird's brain is a tiny <strong>Neural Network</strong> made of just <strong>${net.params} decimal numbers</strong> (weights &amp; biases). Every frame it turns 6 measurements into one yes/no reflex: <em>Flap</em> or <em>Glide</em>.
+          That shape shows how many <strong>neurons</strong> (tiny math units) are in each column of the bird's brain, read left to right:
         </p>
-        <div class="flow-strip">
-          <div class="flow-node"><strong>6 Eyes</strong><span>Pipe &amp; speed</span></div>
-          <span class="flow-arrow">→</span>
-          <div class="flow-node"><strong class="mono">${net.params} #s</strong><span>${net.label}</span></div>
-          <span class="flow-arrow">→</span>
-          <div class="flow-node"><strong>Flap %</strong><span>&gt;52% = Flap</span></div>
+        <div class="decoder-list">
+          <div class="decoder-item">
+            <span class="decoder-num">${net.inputSize}</span>
+            <div class="decoder-text">
+              <strong>Inputs — The Bird's 6 Eyes</strong>
+              <span>6 live measurements from the game (height, speed, distance to pipe, gap edges, progress).</span>
+            </div>
+          </div>
+          <div class="decoder-item">
+            <span class="decoder-num">${net.hiddenA}</span>
+            <div class="decoder-text">
+              <strong>Layer 1 — Pattern Detectors</strong>
+              <span>${net.hiddenA} neurons that each read all 6 eyes and spot basic situations like "I'm falling too low!"</span>
+            </div>
+          </div>
+          ${layer2Row}
+          <div class="decoder-item">
+            <span class="decoder-num">1</span>
+            <div class="decoder-text">
+              <strong>Output — Final Flap Decision</strong>
+              <span>1 neuron outputs a 0%–100% chance to flap. Above <strong>52%</strong> = FLAP! Below = GLIDE.</span>
+            </div>
+          </div>
         </div>
-        <p class="guide-code mono" style="margin-top:8px;">${formula}</p>
-      </div>
-
-      <div class="sandbox">
-        <p class="vis-card__title">
-          <span>Interactive: Try a Mini-Neuron!</span>
-          <span style="font-size:0.68rem;color:#0284c7;">Drag sliders</span>
-        </p>
-        <p class="vis-card__lead">See how 2 numbers decide whether to flap:</p>
-        <div class="sandbox__row">
-          <span>Below gap</span>
-          <input id="sb-dy" type="range" min="-100" max="100" value="40" />
-          <span id="sb-dy-val" class="mono">+40px</span>
-        </div>
-        <div class="sandbox__row">
-          <span>Falling fast</span>
-          <input id="sb-vy" type="range" min="-100" max="100" value="35" />
-          <span id="sb-vy-val" class="mono">+35</span>
-        </div>
-        <div class="sandbox__result">
-          <span id="sb-math" class="mono">sigmoid(+1.65) = 84%</span>
-          <span id="sb-decision" class="sandbox__badge is-flap">FLAP!</span>
-        </div>
+        <p class="mini-formula">${formula}</p>
       </div>
 
       <div class="vis-card">
-        <p class="vis-card__title">How Big Is ${net.params} Parameters?</p>
+        <p class="vis-card__title">What Are the ${net.params} "Parameters"?</p>
+        <p class="vis-card__lead">
+          Think of each parameter like a <strong>volume knob</strong> on a soundboard. Every connection between neurons has a <strong>weight</strong> knob (how much to care about that signal), and each neuron has a <strong>bias</strong> knob (how easy it is to trigger). Training simply turns these <strong>${net.params} knobs</strong> until the bird flies!
+        </p>
         <div class="scale-compare">
           <div class="scale-chip">
-            <strong class="mono">${net.params}</strong>
+            <strong class="mono">${net.params} knobs</strong>
             <span>This bird's fast reflex brain</span>
           </div>
           <div class="scale-chip">
             <strong class="mono">~100M</strong>
-            <span>Car camera vision models</span>
+            <span>Self-driving vision models</span>
           </div>
           <div class="scale-chip">
             <strong class="mono">1 Trillion</strong>
             <span>ChatGPT-class LLMs</span>
           </div>
+        </div>
+      </div>
+
+      <div class="sandbox">
+        <p class="vis-card__title">
+          <span>Interactive: Be a Neuron!</span>
+          <span style="font-size:0.68rem;color:#0284c7;">Drag the sliders</span>
+        </p>
+        <p class="vis-card__lead">
+          A neuron multiplies each input by a weight, adds them up, and passes the total into <code>sigmoid()</code> (a math function that squeezes any number into <strong>0%–100%</strong>):
+        </p>
+        <div class="sandbox__row">
+          <span>Below gap (×2.4)</span>
+          <input id="sb-dy" type="range" min="-100" max="100" value="40" />
+          <span id="sb-dy-val" class="mono">+40px</span>
+        </div>
+        <div class="sandbox__row">
+          <span>Falling (×1.6)</span>
+          <input id="sb-vy" type="range" min="-100" max="100" value="35" />
+          <span id="sb-vy-val" class="mono">+35</span>
+        </div>
+        <div class="sandbox__result">
+          <span id="sb-math" class="mono">sigmoid(+1.37) = 80%</span>
+          <span id="sb-decision" class="sandbox__badge is-flap">FLAP!</span>
         </div>
       </div>
     `;
@@ -2871,7 +2906,7 @@ function renderTopicContent(topic) {
   }
 
   if (topic === "brain") {
-    ui.modalTitle.textContent = "Watch the AI Think (Live)";
+    ui.modalTitle.textContent = "2. Watch the AI Think in Real Time";
     ui.modalContent.innerHTML = `
       <div class="gauge-box">
         <div style="display:flex;justify-content:space-between;align-items:baseline;">
@@ -2884,24 +2919,33 @@ function renderTopicContent(topic) {
         </div>
         <div class="gauge-labels mono">
           <span>0% Glide</span>
-          <span>▲ 52% Threshold</span>
+          <span>▲ 52% = Flap!</span>
           <span>100% Flap</span>
         </div>
       </div>
 
       <div class="vis-card">
         <p class="vis-card__title">
-          <span>The 6 Live Eyes</span>
-          <span style="font-size:0.68rem;color:#64748b;">Pink = − · Blue = +</span>
+          <span>The 6 Live Sensors ("Eyes")</span>
+          <span style="font-size:0.66rem;color:#64748b;">Pink = − · Blue = +</span>
         </p>
-        <p class="vis-card__lead">Watch these bars move as the bird flies right next to this panel:</p>
+        <p class="vis-card__lead">
+          The AI doesn't see pixels like a human — 60 times a second it reads these 6 clean numbers and reacts:
+        </p>
         <div id="live-sensor-bars" class="live-sensor-list"></div>
       </div>
 
+      <div class="vis-card">
+        <p class="vis-card__title">How to Read the Glowing Brain on the Right</p>
+        <p class="vis-card__lead">
+          Each vertical column of dots is one layer (<code>${net.label}</code>). <strong>Blue/green</strong> dots are firing strongly (+); <strong>pink</strong> dots are pushing the opposite way (−). When the final right dot glows <strong>gold</strong>, the bird flaps!
+        </p>
+      </div>
+
       <div class="analogy-box">
-        <p class="analogy-box__title">Why Values Stay Between −1 and +1</p>
+        <p class="analogy-box__title">AI Engineering Tip: Feature Normalization</p>
         <p>
-          Scaling every sensor near <code>−1</code> to <code>+1</code> keeps the math balanced — the same trick used in robotics and self-driving cars!
+          Notice every number stays near <code>−1</code> to <code>+1</code>. Dividing raw pixels by screen size stops huge numbers from overpowering smaller ones — a core best practice in every real ML pipeline.
         </p>
       </div>
     `;
@@ -2910,15 +2954,17 @@ function renderTopicContent(topic) {
   }
 
   if (topic === "evolution") {
-    ui.modalTitle.textContent = "How 36 Birds Get Smarter";
+    ui.modalTitle.textContent = "3. How 36 Birds Learn by Evolution";
     ui.modalContent.innerHTML = `
       <div class="vis-card">
-        <p class="vis-card__title">No Answer Key — Natural Selection!</p>
-        <p class="vis-card__lead">Nobody teaches the bird when to flap. Instead, <strong>36 birds</strong> try at once and the smartest 6 pass on their brains:</p>
+        <p class="vis-card__title">Why 36 Invisible Birds + 1 Bird on Screen?</p>
+        <p class="vis-card__lead">
+          To learn super fast, <strong>36 invisible AI birds</strong> fly the exact same pipe course simultaneously in the background! The single bird you watch on screen is a live replay of the <strong>#1 champion brain</strong> found so far.
+        </p>
         <div class="evo-steps">
-          <div class="evo-step"><span class="evo-step__num">1</span><strong>36 Fly</strong><span>Parallel test</span></div>
-          <div class="evo-step"><span class="evo-step__num">2</span><strong>Top 6 Win</strong><span>Keep best</span></div>
-          <div class="evo-step"><span class="evo-step__num">3</span><strong>Mutate</strong><span>Tweak weights</span></div>
+          <div class="evo-step"><span class="evo-step__num">1</span><strong>36 Fly</strong><span>All test at once</span></div>
+          <div class="evo-step"><span class="evo-step__num">2</span><strong>Top 6 Win</strong><span>Best survive</span></div>
+          <div class="evo-step"><span class="evo-step__num">3</span><strong>Mutate</strong><span>Tweak knobs</span></div>
           <div class="evo-step"><span class="evo-step__num">4</span><strong>Next Gen</strong><span>Smarter flock</span></div>
         </div>
       </div>
@@ -2928,14 +2974,20 @@ function renderTopicContent(topic) {
           <span>Live 36-Bird Flock (Gen <span id="flock-gen-num" class="mono">${trainer.generation}</span>)</span>
           <span id="flock-alive-label" class="mono" style="font-size:0.72rem;color:#059669;">${trainer.aliveCount}/36 flying</span>
         </p>
-        <p class="vis-card__lead">Gold = elite leader · Green = still flying · Gray = crashed:</p>
+        <p class="vis-card__lead">
+          <strong>Each box = 1 of the 36 background birds.</strong> The <strong>number inside each box</strong> is how many pipes that bird has cleared so far!
+        </p>
+        <p class="vis-card__lead" style="margin-top:4px;font-size:0.72rem;">
+          <strong>Gold</strong> = #1 leader · <strong>Green</strong> = still flying right now · <strong>Gray</strong> = crashed
+        </p>
         <div id="live-flock-grid" class="flock-grid"></div>
       </div>
 
       <div class="analogy-box">
-        <p class="analogy-box__title">Warm-Start (70%) + Mutation (σ = ${trainer.mutationScale.toFixed(2)})</p>
+        <p class="analogy-box__title">Warm-Start (70%) &amp; Mutation Strength (σ = ${trainer.mutationScale.toFixed(2)})</p>
         <p>
-          70% of Gen 0 starts with a basic flying reflex (like pre-training a robot), then random mutations discover sharper timing every generation.
+          <strong>Warm-Start:</strong> 70% of Gen 0 starts with a simple starter reflex (like pre-training a robot so it doesn't just flop on the floor).<br/>
+          <strong>Mutation (σ):</strong> How much we randomly wiggle each brain's knobs when breeding the next generation — small tweaks refine timing, bigger tweaks explore bold new moves!
         </p>
       </div>
     `;
@@ -2944,50 +2996,63 @@ function renderTopicContent(topic) {
   }
 
   if (topic === "eval") {
-    ui.modalTitle.textContent = "Why Are There Two Score Lines?";
+    ui.modalTitle.textContent = "4. Understanding Scores, Rewards & Graphs";
     ui.modalContent.innerHTML = `
       <div class="vis-card">
-        <p class="vis-card__title">Top-6 Avg vs. Flock Avg (in Pipes)</p>
-        <p class="vis-card__lead">Every generation tests 36 birds on a brand-new pipe course:</p>
+        <p class="vis-card__title">Why Are There Two Lines on the Graph?</p>
+        <p class="vis-card__lead">
+          Every generation tests all 36 birds on a fresh pipe layout: 6 proven winners + 30 mutated experimenters:
+        </p>
         <div class="split-bar">
           <div class="split-bar__elite">6 Elites</div>
-          <div class="split-bar__explore">30 Mutated Explorers</div>
+          <div class="split-bar__explore">30 Mutated Testers</div>
         </div>
         <div class="scale-compare" style="grid-template-columns:1fr 1fr;margin-top:10px;">
           <div class="scale-chip" style="border-color:rgba(245,158,11,0.4);background:#fffbeb;">
             <strong class="mono" style="color:#b45309;">${trainer.evalAverage.toFixed(2)} pipes</strong>
-            <span><strong>Top-6 Avg (Gold):</strong> How good the winning 6 brains are.</span>
+            <span><strong>Top-6 Avg (Gold):</strong> Average score of the 6 smartest birds. Tracks true peak skill.</span>
           </div>
           <div class="scale-chip">
             <strong class="mono">${trainer.popEvalAverage.toFixed(2)} pipes</strong>
-            <span><strong>Flock Avg (Blue):</strong> All 36 birds (lower because 30 test risky mutations).</span>
+            <span><strong>Flock Avg (Blue):</strong> Average of all 36 birds. Always lower because 30 birds try risky mutations!</span>
           </div>
         </div>
+      </div>
+
+      <div class="vis-card">
+        <p class="vis-card__title">Score vs. Reward — Why Both Matter</p>
+        <p class="vis-card__lead">
+          If two early birds both clear <strong>0 pipes</strong>, how does evolution know which one was closer? We use <strong>Reward Shaping</strong>:
+        </p>
+        <p class="mini-formula">+4.0 per pipe · +0.08/frame alive (closer to gap center = more) · −6.0 crash</p>
+        <p class="vis-card__lead" style="margin-top:6px;">
+          That way, a bird that aims toward the gap earns higher reward than one that dives into the floor — even before clearing its first pipe!
+        </p>
       </div>
 
       <div class="analogy-box">
         <p class="analogy-box__title">Why Does the Line Dip Sometimes?</p>
         <p>
-          Every generation gets a <strong>new random pipe layout</strong> so the AI can't memorize one course. Dips just mean a harder layout — the upward trend proves real learning!
+          Every generation gets a <strong>brand-new random pipe layout</strong>. That prevents the AI from memorizing one fixed course — just like testing a self-driving car on new city streets instead of one empty track!
         </p>
       </div>
     `;
     return;
   }
 
-  // topic === "sensors" (Real-World AI)
-  ui.modalTitle.textContent = "Just Like a Self-Driving Car";
+  // topic === "sensors" (Real-World AI & Guided Experiments)
+  ui.modalTitle.textContent = "5. Real-World AI & Guided Experiments";
   ui.modalContent.innerHTML = `
     <div class="vis-card">
-      <p class="vis-card__title">Same 3-Step AI Loop Used Everywhere</p>
-      <p class="vis-card__lead">Autonomous machines all run <strong>Sensors → Brain → Action</strong> dozens of times per second:</p>
+      <p class="vis-card__title">Same 3-Step Loop as Self-Driving Cars</p>
+      <p class="vis-card__lead">Every autonomous machine runs <strong>Sensors → Brain → Action</strong> dozens of times per second:</p>
       <div class="rw-grid">
         <div class="rw-row">
           <div class="rw-row__head">This Flappy Bird AI</div>
           <div class="rw-row__chain">
             <span class="rw-pill">6 Distances &amp; Speed</span>
             <span class="flow-arrow">→</span>
-            <span class="rw-pill">${net.params}-Param MLP</span>
+            <span class="rw-pill">${net.params}-Param Brain</span>
             <span class="flow-arrow">→</span>
             <span class="rw-pill">Flap / Glide</span>
           </div>
@@ -3016,10 +3081,21 @@ function renderTopicContent(topic) {
     </div>
 
     <div class="analogy-box">
-      <p class="analogy-box__title">Try a Live AI Experiment!</p>
-      <p>
-        Click <strong>Watch AI Learn</strong> + <strong>4× Sim</strong>, then slide between <strong>33 params</strong> and <strong>500 params</strong>. Smaller brains learn faster early; bigger brains have more capacity!
-      </p>
+      <p class="analogy-box__title">Try These 3 Hands-On AI Experiments</p>
+      <div class="exp-list">
+        <div class="exp-item">
+          <strong>1. Small Brain vs. Big Brain (Search Space)</strong>
+          <span>Click <b>Watch AI Learn</b> + <b>4× Sim</b>. Try <b>33 params</b> vs <b>64</b> vs <b>500</b>. Notice smaller brains learn faster in Gen 1–10 because evolution has fewer knobs to tune!</span>
+        </div>
+        <div class="exp-item">
+          <strong>2. Domain Shift (Harder Levels)</strong>
+          <span>Switch from <b>L1</b> (Chill) to <b>L4</b> (Night). Tighter gaps &amp; faster pipes force the AI to re-evolve sharper reflexes — just like a self-driving car adapting to rain or highway speeds.</span>
+        </div>
+        <div class="exp-item">
+          <strong>3. AI Shadow Pilot (Explainable AI)</strong>
+          <span>Switch to <b>Play Yourself</b> and watch the <b>Live Policy Brain</b> on the right: even while YOU fly, the AI watches your exact position and shows what it would do!</span>
+        </div>
+      </div>
     </div>
   `;
 }
@@ -3065,7 +3141,7 @@ function updateLiveFlockGrid() {
   grid.innerHTML = trainer.population
     .map((agent, i) => {
       const cls = agent.alive ? (i === 0 ? "is-elite" : "is-alive") : "";
-      return `<div class="flock-dot ${cls}" title="Bird #${i + 1}: ${agent.alive ? "Flying" : "Crashed"} (${agent.world.score} pipes)">${agent.world.score}</div>`;
+      return `<div class="flock-dot ${cls}" title="Background Bird #${i + 1}: ${agent.alive ? "Still flying" : "Crashed"} · Cleared ${agent.world.score} pipe${agent.world.score === 1 ? "" : "s"}">${agent.world.score}</div>`;
     })
     .join("");
 }
@@ -3078,27 +3154,30 @@ function updateLiveBrainModalNumbers() {
     return;
   }
   const trace = trainer.lastTrace ?? trainer.bestNetwork.predictWithTrace(activeWorld().getObservation());
-  const labels = [
-    "Below/Above Gap",
-    "Falling Speed",
-    "Pipe Distance",
-    "Room Above",
-    "Room Below",
-    "Game Speed",
+  const sensors = [
+    ["Below/Above Gap", "Positive = bird is below gap center (needs to flap up)"],
+    ["Falling Speed", "Positive = falling down · Negative = rising from flap"],
+    ["Pipe Distance", "Shrinks toward 0 as the next pipe gets closer"],
+    ["Room Above", "Vertical space between bird and the top pipe lip"],
+    ["Room Below", "Vertical space between bird and the bottom pipe lip"],
+    ["Game Progress", "Grows with score so the AI adapts as gaps narrow"],
   ];
-  container.innerHTML = labels
-    .map((label, i) => {
+  container.innerHTML = sensors
+    .map(([label, desc], i) => {
       const val = clamp(trace.inputs[i] ?? 0, -1, 1);
       const mag = Math.round(Math.abs(val) * 50);
       const left = val >= 0 ? 50 : 50 - mag;
       const bg = val >= 0 ? "#0ea5e9" : "#fb7185";
       return `
-        <div class="live-sensor-row">
-          <span>${label}</span>
-          <div class="zero-bar">
-            <div class="zero-bar__fill" style="left:${left}%;width:${mag}%;background:${bg};"></div>
+        <div class="sensor-explain-row">
+          <div class="live-sensor-row">
+            <span><strong>${label}</strong></span>
+            <div class="zero-bar">
+              <div class="zero-bar__fill" style="left:${left}%;width:${mag}%;background:${bg};"></div>
+            </div>
+            <span class="mono" style="text-align:right;">${val >= 0 ? "+" : ""}${val.toFixed(2)}</span>
           </div>
-          <span class="mono" style="text-align:right;">${val >= 0 ? "+" : ""}${val.toFixed(2)}</span>
+          <span class="sensor-explain-sub">${desc}</span>
         </div>
       `;
     })
