@@ -120,63 +120,11 @@ const SPEED_PRESETS = [
   { label: "4× Sim", steps: 40 },
 ];
 
-const BIRD_SKINS = {
-  sunny: {
-    name: "Sunny Canary",
-    body: ["#fef08a", "#facc15", "#f59e0b", "#d97706"],
-    belly: "#fffbeb",
-    wing: ["#ffffff", "#fef9c3", "#fde047"],
-    tail: "#f59e0b",
-    tuft: "#facc15",
-    outline: "#4a250b",
-    wingOutline: "#6b3710",
-    blush: "rgba(251, 113, 133, 0.36)",
-    beakTop: "#fb7145",
-    beakBot: "#ea580c",
-    trail: "#fff8dc",
-  },
-  sky: {
-    name: "Sky Bluejay",
-    body: ["#e0f2fe", "#38bdf8", "#0284c7", "#0369a1"],
-    belly: "#f8fafc",
-    wing: ["#ffffff", "#e0f2fe", "#7dd3fc"],
-    tail: "#0284c7",
-    tuft: "#38bdf8",
-    outline: "#0c2d48",
-    wingOutline: "#075985",
-    blush: "rgba(251, 113, 133, 0.32)",
-    beakTop: "#fbbf24",
-    beakBot: "#d97706",
-    trail: "#bae6fd",
-  },
-  sakura: {
-    name: "Sakura Robin",
-    body: ["#fce7f3", "#f9a8d4", "#f472b6", "#db2777"],
-    belly: "#fff5f7",
-    wing: ["#ffffff", "#fce7f3", "#fbcfe8"],
-    tail: "#f472b6",
-    tuft: "#f9a8d4",
-    outline: "#500724",
-    wingOutline: "#831843",
-    blush: "rgba(244, 63, 94, 0.38)",
-    beakTop: "#fbbf24",
-    beakBot: "#ea580c",
-    trail: "#fbcfe8",
-  },
-  neon: {
-    name: "Neon AI Bird",
-    body: ["#d1fae5", "#34d399", "#10b981", "#0f766e"],
-    belly: "#ecfdf5",
-    wing: ["#ffffff", "#ccfbf1", "#5eead4"],
-    tail: "#0ea5e9",
-    tuft: "#38bdf8",
-    outline: "#063b36",
-    wingOutline: "#115e59",
-    blush: "rgba(56, 189, 248, 0.35)",
-    beakTop: "#fbbf24",
-    beakBot: "#f59e0b",
-    trail: "#6ee7b7",
-  },
+const BIRD_STYLES = {
+  classic: { name: "Classic Cute", trail: "#fff8dc" },
+  cyber: { name: "Cyber Pilot", trail: "#38bdf8" },
+  pixel: { name: "Retro Pixel", trail: "#fde047" },
+  royal: { name: "Royal Crown", trail: "#fde68a" },
 };
 
 const LEVELS = [
@@ -255,7 +203,7 @@ const appState = {
   aiPaused: false,
   showVision: true,
   speedIndex: 0,
-  birdSkin: "sunny",
+  birdSkin: "classic",
   levelIndex: 1,
   playerScore: 0,
   playerBestScore: 0,
@@ -1768,19 +1716,19 @@ function updateBirdTrail(world) {
   }
 
   const isAi = appState.mode === "ai";
-  const skin = BIRD_SKINS[appState.birdSkin] ?? BIRD_SKINS.sunny;
+  const style = BIRD_STYLES[appState.birdSkin] ?? BIRD_STYLES.classic;
   // Emit sleek slipstream particles behind the bird
-  if (Math.random() < (isAi ? 0.65 : 0.35)) {
+  if (Math.random() < (isAi || appState.birdSkin === "cyber" || appState.birdSkin === "royal" ? 0.65 : 0.35)) {
     appState.trail.push({
       x: world.bird.x - 14 + (Math.random() - 0.5) * 4,
       y: world.bird.y + 2 + (Math.random() - 0.5) * 6,
       vx: -currentLevel().scrollSpeed * 0.72 - Math.random() * 20,
       vy: (Math.random() - 0.5) * 18,
-      r: isAi ? 2.4 + Math.random() * 1.8 : 2.2 + Math.random() * 1.6,
+      r: appState.birdSkin === "pixel" ? 2.2 : isAi ? 2.4 + Math.random() * 1.8 : 2.2 + Math.random() * 1.6,
       life: isAi ? 0.34 : 0.26,
       maxLife: isAi ? 0.34 : 0.26,
       alpha: isAi ? 0.62 : 0.45,
-      color: isAi ? (Math.random() < 0.5 ? "#34d399" : "#38bdf8") : skin.trail,
+      color: appState.birdSkin === "cyber" ? (Math.random() < 0.5 ? "#34d399" : "#38bdf8") : style.trail,
     });
   }
   if (appState.trail.length > 42) {
@@ -1789,33 +1737,63 @@ function updateBirdTrail(world) {
 }
 
 function drawBird(world) {
-  const { x, y, angle } = world.bird;
+  const { x, y, angle, wingFrame, wingTimer } = world.bird;
   const isAi = appState.mode === "ai";
   const isDead = world.phase === "dead";
-  const skin = BIRD_SKINS[appState.birdSkin] ?? BIRD_SKINS.sunny;
+  const birdType = appState.birdSkin;
 
   drawBirdTrail();
 
   ctx.save();
   ctx.translate(x, y);
 
-  // Soft, friendly glow aura in AI mode or Neon skin
-  if ((isAi || appState.birdSkin === "neon") && !isDead) {
-    const glow = ctx.createRadialGradient(0, 0, 5, 0, 0, 24);
-    glow.addColorStop(0, "rgba(56, 189, 248, 0.28)");
-    glow.addColorStop(0.6, "rgba(52, 211, 153, 0.12)");
-    glow.addColorStop(1, "rgba(52, 211, 153, 0)");
+  // Soft energy aura for Cyber, Royal, or AI mode
+  if ((isAi || birdType === "cyber" || birdType === "royal") && !isDead) {
+    const glow = ctx.createRadialGradient(0, 0, 5, 0, 0, 26);
+    if (birdType === "royal") {
+      glow.addColorStop(0, "rgba(250, 204, 21, 0.32)");
+      glow.addColorStop(0.6, "rgba(167, 139, 250, 0.14)");
+      glow.addColorStop(1, "rgba(167, 139, 250, 0)");
+    } else {
+      glow.addColorStop(0, "rgba(56, 189, 248, 0.3)");
+      glow.addColorStop(0.6, "rgba(52, 211, 153, 0.12)");
+      glow.addColorStop(1, "rgba(52, 211, 153, 0)");
+    }
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(0, 0, 24, 0, Math.PI * 2);
+    ctx.arc(0, 0, 26, 0, Math.PI * 2);
     ctx.fill();
   }
 
   ctx.rotate(angle);
 
+  if (birdType === "pixel") {
+    drawPixelBirdSprite(wingFrame, isDead);
+    ctx.restore();
+    return;
+  }
+
+  if (birdType === "cyber") {
+    drawCyberPilotBird(wingTimer, wingFrame, isDead);
+    ctx.restore();
+    return;
+  }
+
+  if (birdType === "royal") {
+    drawRoyalBird(wingTimer, isDead);
+    ctx.restore();
+    return;
+  }
+
+  // Default: Classic Cute Canary
+  drawClassicCuteBird(wingTimer, isDead);
+  ctx.restore();
+}
+
+function drawClassicCuteBird(wingTimer, isDead) {
   // 1. Cute tiny rounded tail
-  ctx.fillStyle = skin.tail;
-  ctx.strokeStyle = skin.outline;
+  ctx.fillStyle = "#f59e0b";
+  ctx.strokeStyle = "#4a250b";
   ctx.lineWidth = 1.6;
   ctx.beginPath();
   ctx.moveTo(-12, -1);
@@ -1826,8 +1804,8 @@ function drawBird(world) {
   ctx.stroke();
 
   // 2. Cute soft little top feather curl
-  ctx.fillStyle = skin.tuft;
-  ctx.strokeStyle = skin.outline;
+  ctx.fillStyle = "#facc15";
+  ctx.strokeStyle = "#4a250b";
   ctx.lineWidth = 1.4;
   ctx.beginPath();
   ctx.moveTo(-2, -10.5);
@@ -1839,50 +1817,45 @@ function drawBird(world) {
 
   // 3. Plump, sunny rounded body
   const bodyGrad = ctx.createRadialGradient(-3, -5, 2, 0, 2, 17);
-  bodyGrad.addColorStop(0, skin.body[0]);
-  bodyGrad.addColorStop(0.5, skin.body[1]);
-  bodyGrad.addColorStop(0.88, skin.body[2]);
-  bodyGrad.addColorStop(1, skin.body[3]);
+  bodyGrad.addColorStop(0, "#fef08a");
+  bodyGrad.addColorStop(0.5, "#facc15");
+  bodyGrad.addColorStop(0.88, "#f59e0b");
+  bodyGrad.addColorStop(1, "#d97706");
 
   ctx.fillStyle = bodyGrad;
-  ctx.strokeStyle = skin.outline;
+  ctx.strokeStyle = "#4a250b";
   ctx.lineWidth = 1.8;
   ctx.beginPath();
   ctx.ellipse(0, 0, 15.5, 12, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
-  // Soft cream belly & sunny highlight clipped inside body
   ctx.save();
   ctx.beginPath();
   ctx.ellipse(0, 0, 14.5, 11, 0, 0, Math.PI * 2);
   ctx.clip();
-
-  ctx.fillStyle = skin.belly;
+  ctx.fillStyle = "#fffbeb";
   ctx.beginPath();
   ctx.ellipse(2, 8.2, 11, 5.6, 0, 0, Math.PI * 2);
   ctx.fill();
-
   ctx.fillStyle = "rgba(255, 255, 255, 0.45)";
   ctx.beginPath();
   ctx.ellipse(-2, -6.5, 8.5, 3, -0.1, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
-  // 4. Cute smooth-flapping feathered wing
-  const continuousFlap = isDead ? 0.12 : Math.sin(world.bird.wingTimer * 22) * 0.52;
-  const wingOffsetY = isDead ? 1.5 : 1.5 + Math.sin(world.bird.wingTimer * 22) * 2.4;
+  // 4. Smooth-flapping wing
+  const continuousFlap = isDead ? 0.12 : Math.sin(wingTimer * 22) * 0.52;
+  const wingOffsetY = isDead ? 1.5 : 1.5 + Math.sin(wingTimer * 22) * 2.4;
   ctx.save();
   ctx.translate(-4.2, wingOffsetY);
   ctx.rotate(continuousFlap);
-
   const wingGrad = ctx.createLinearGradient(0, -5, 0, 6);
-  wingGrad.addColorStop(0, skin.wing[0]);
-  wingGrad.addColorStop(0.75, skin.wing[1]);
-  wingGrad.addColorStop(1, skin.wing[2]);
-
+  wingGrad.addColorStop(0, "#ffffff");
+  wingGrad.addColorStop(0.75, "#fef9c3");
+  wingGrad.addColorStop(1, "#fde047");
   ctx.fillStyle = wingGrad;
-  ctx.strokeStyle = skin.wingOutline;
+  ctx.strokeStyle = "#6b3710";
   ctx.lineWidth = 1.45;
   ctx.beginPath();
   ctx.moveTo(6.5, -2);
@@ -1896,12 +1869,311 @@ function drawBird(world) {
   ctx.stroke();
   ctx.restore();
 
-  // 5. Big cute friendly eye (or dizzy X eye when crashed!)
-  ctx.fillStyle = "#ffffff";
-  ctx.strokeStyle = skin.outline;
+  // 5. Big cute friendly eye
+  drawCuteEye(6.2, -3.2, 5.4, "#4a250b", isDead);
+
+  // Rosy cheek blush
+  ctx.fillStyle = "rgba(251, 113, 133, 0.36)";
+  ctx.beginPath();
+  ctx.ellipse(4.8, 2.6, 3.2, 1.9, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 6. Rounded coral beak
+  drawRoundedBeak("#fb7145", "#ea580c", "#4a250b");
+}
+
+function drawCyberPilotBird(wingTimer, wingFrame, isDead) {
+  // 1. Layered cyan-emerald tail feathers
+  const tailKick = wingFrame === 2 ? -0.14 : wingFrame === 1 ? 0.12 : 0;
+  ctx.save();
+  ctx.translate(-13, 1);
+  ctx.rotate(tailKick);
+  ctx.strokeStyle = "#0f2940";
+  ctx.lineWidth = 1.5;
+  ctx.lineJoin = "round";
+
+  ctx.fillStyle = "#0ea5e9";
+  ctx.beginPath();
+  ctx.moveTo(2, -2);
+  ctx.quadraticCurveTo(-7, -9, -11, -5);
+  ctx.quadraticCurveTo(-7, -1, 0, 1);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#10b981";
+  ctx.beginPath();
+  ctx.moveTo(2, 1);
+  ctx.quadraticCurveTo(-8, 1, -10, 5.5);
+  ctx.quadraticCurveTo(-4, 6, 2, 3.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+
+  // 2. Swept-back cyber crest
+  ctx.fillStyle = "#38bdf8";
+  ctx.strokeStyle = "#0f2940";
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(-2, -10.5);
+  ctx.quadraticCurveTo(-9, -17.5, -12, -13);
+  ctx.quadraticCurveTo(-8, -11.5, -5, -9.5);
+  ctx.quadraticCurveTo(-8, -14, -4, -15.5);
+  ctx.quadraticCurveTo(1, -14.5, 4, -10.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // 3. Sleek metallic-amber & pearl body
+  const bodyGrad = ctx.createRadialGradient(-3, -5, 2, 0, 1, 18);
+  bodyGrad.addColorStop(0, "#fef08a");
+  bodyGrad.addColorStop(0.48, "#fbbf24");
+  bodyGrad.addColorStop(0.86, "#f59e0b");
+  bodyGrad.addColorStop(1, "#c2410c");
+
+  ctx.fillStyle = bodyGrad;
+  ctx.strokeStyle = "#0f2940";
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 16, 12, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 15, 11, 0, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.fillStyle = "#f0f9ff";
+  ctx.beginPath();
+  ctx.ellipse(3, 8.2, 11.5, 5.8, -0.08, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // 4. Scalloped aero wing
+  const flap = isDead ? 0.1 : Math.sin(wingTimer * 24) * 0.56;
+  ctx.save();
+  ctx.translate(-4.5, isDead ? 1.5 : 1.5 + Math.sin(wingTimer * 24) * 2.5);
+  ctx.rotate(flap);
+  const wingGrad = ctx.createLinearGradient(0, -6, 0, 6);
+  wingGrad.addColorStop(0, "#ffffff");
+  wingGrad.addColorStop(0.7, "#e0f2fe");
+  wingGrad.addColorStop(1, "#7dd3fc");
+  ctx.fillStyle = wingGrad;
+  ctx.strokeStyle = "#0f2940";
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(7, -2.5);
+  ctx.quadraticCurveTo(2, -6.8, -5.5, -4.5);
+  ctx.quadraticCurveTo(-10.5, -2.2, -9.5, 1.2);
+  ctx.quadraticCurveTo(-7.5, 2.2, -6.5, 1.5);
+  ctx.quadraticCurveTo(-7.5, 4.5, -3.5, 4.8);
+  ctx.quadraticCurveTo(1.5, 5.6, 5.5, 3.2);
+  ctx.quadraticCurveTo(8.5, 0.8, 7, -2.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+
+  // 5. Eye + Glowing Cyber HUD Visor
+  drawCuteEye(6.6, -3.4, 4.9, "#0f2940", isDead);
+
+  ctx.save();
+  ctx.strokeStyle = "#0f172a";
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(-14.5, -3.2);
+  ctx.lineTo(1.8, -3.8);
+  ctx.stroke();
+
+  const visorGrad = ctx.createLinearGradient(1, -8, 13, 2);
+  visorGrad.addColorStop(0, "rgba(56, 189, 248, 0.84)");
+  visorGrad.addColorStop(0.55, "rgba(16, 185, 129, 0.7)");
+  visorGrad.addColorStop(1, "rgba(14, 165, 233, 0.9)");
+  roundRectPath(ctx, 1.5, -8.2, 12.2, 8.6, 3.6);
+  ctx.fillStyle = visorGrad;
+  ctx.fill();
+  ctx.strokeStyle = "#e0f2fe";
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
+  ctx.beginPath();
+  ctx.moveTo(4, -7.2);
+  ctx.lineTo(7.2, -7.2);
+  ctx.lineTo(4.2, -1);
+  ctx.lineTo(2.6, -1);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  drawRoundedBeak("#fb7145", "#dc2626", "#0f2940");
+}
+
+function drawPixelBirdSprite(wingFrame, isDead) {
+  // Crisp retro 8-bit Flappy Bird pixel art!
+  const p = 2;
+  const px = (gx, gy, gw, gh, color) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(gx * p, gy * p, gw * p, gh * p);
+  };
+
+  // Dark pixel outline silhouette
+  px(-7, -5, 13, 1, "#2b1b17");
+  px(-8, -4, 1, 8, "#2b1b17");
+  px(-7, 4, 13, 1, "#2b1b17");
+  px(6, -4, 1, 8, "#2b1b17");
+
+  // Golden pixel body + shading
+  px(-7, -4, 13, 8, "#facc15");
+  px(-6, -4, 10, 2, "#fef08a");
+  px(-6, 2, 11, 2, "#ea580c");
+  px(-5, 3, 9, 1, "#f97316");
+
+  // Animated pixel wing
+  const wy = isDead ? 0 : wingFrame === 2 ? -2 : wingFrame === 1 ? 2 : 0;
+  px(-6, wy - 1, 6, 4, "#2b1b17");
+  px(-5, wy, 4, 2, "#fffbeb");
+
+  // Pixel white eye
+  px(1, -4, 5, 5, "#2b1b17");
+  px(2, -3, 3, 3, "#ffffff");
+  if (isDead) {
+    px(2, -3, 1, 1, "#0f172a");
+    px(4, -3, 1, 1, "#0f172a");
+    px(3, -2, 1, 1, "#0f172a");
+    px(2, -1, 1, 1, "#0f172a");
+    px(4, -1, 1, 1, "#0f172a");
+  } else {
+    px(4, -2, 1, 2, "#0f172a");
+  }
+
+  // Classic chunky pixel red-orange beak
+  px(5, -1, 6, 4, "#2b1b17");
+  px(6, 0, 4, 1, "#ef4444");
+  px(6, 2, 3, 1, "#dc2626");
+}
+
+function drawRoyalBird(wingTimer, isDead) {
+  // 1. Regal feathered tail
+  ctx.fillStyle = "#a78bfa";
+  ctx.strokeStyle = "#2e1065";
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.arc(6.2, -3.2, 5.4, 0, Math.PI * 2);
+  ctx.moveTo(-12, -1);
+  ctx.quadraticCurveTo(-21, -6, -19, 1);
+  ctx.quadraticCurveTo(-21, 6, -12, 4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // 2. Plump royal violet-lavender body
+  const bodyGrad = ctx.createRadialGradient(-3, -5, 2, 0, 2, 17);
+  bodyGrad.addColorStop(0, "#ede9fe");
+  bodyGrad.addColorStop(0.45, "#a78bfa");
+  bodyGrad.addColorStop(0.85, "#7c3aed");
+  bodyGrad.addColorStop(1, "#4c1d95");
+
+  ctx.fillStyle = bodyGrad;
+  ctx.strokeStyle = "#2e1065";
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 15.5, 12, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Soft pearl belly
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 14.5, 11, 0, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.fillStyle = "#faf5ff";
+  ctx.beginPath();
+  ctx.ellipse(2, 8.2, 11, 5.6, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "rgba(255, 255, 255, 0.4)";
+  ctx.beginPath();
+  ctx.ellipse(-2, -6.5, 8, 3, -0.1, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // 3. Gleaming Golden Crown on top!
+  ctx.save();
+  ctx.translate(-1, -11.5);
+  ctx.rotate(-0.08);
+  const crownGrad = ctx.createLinearGradient(0, -8, 0, 2);
+  crownGrad.addColorStop(0, "#fef08a");
+  crownGrad.addColorStop(0.5, "#facc15");
+  crownGrad.addColorStop(1, "#d97706");
+  ctx.fillStyle = crownGrad;
+  ctx.strokeStyle = "#78350f";
+  ctx.lineWidth = 1.3;
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(-6.5, 1.5);
+  ctx.lineTo(-7.5, -6.5);
+  ctx.lineTo(-3, -3);
+  ctx.lineTo(0, -8.5);
+  ctx.lineTo(3, -3);
+  ctx.lineTo(7.5, -6.5);
+  ctx.lineTo(6.5, 1.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Tiny ruby & sapphire gems on crown
+  ctx.fillStyle = "#f43f5e";
+  ctx.beginPath();
+  ctx.arc(0, -1.8, 1.3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#38bdf8";
+  ctx.beginPath();
+  ctx.arc(-4.2, -1.2, 0.9, 0, Math.PI * 2);
+  ctx.arc(4.2, -1.2, 0.9, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // 4. Smooth gold-trimmed wing
+  const flap = isDead ? 0.12 : Math.sin(wingTimer * 22) * 0.52;
+  ctx.save();
+  ctx.translate(-4.2, isDead ? 1.5 : 1.5 + Math.sin(wingTimer * 22) * 2.4);
+  ctx.rotate(flap);
+  const wingGrad = ctx.createLinearGradient(0, -5, 0, 6);
+  wingGrad.addColorStop(0, "#ffffff");
+  wingGrad.addColorStop(0.65, "#f5f3ff");
+  wingGrad.addColorStop(1, "#ddd6fe");
+  ctx.fillStyle = wingGrad;
+  ctx.strokeStyle = "#4c1d95";
+  ctx.lineWidth = 1.45;
+  ctx.beginPath();
+  ctx.moveTo(6.5, -2);
+  ctx.quadraticCurveTo(1.5, -6, -5, -4);
+  ctx.quadraticCurveTo(-9.5, -1.8, -8.5, 1.5);
+  ctx.quadraticCurveTo(-6.2, 4.5, -1.5, 4.6);
+  ctx.quadraticCurveTo(4, 4.8, 7, 1.6);
+  ctx.quadraticCurveTo(8, -0.4, 6.5, -2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+
+  // 5. Big cute sparkling eye + rosy blush
+  drawCuteEye(6.2, -3.2, 5.4, "#2e1065", isDead);
+  ctx.fillStyle = "rgba(244, 114, 182, 0.36)";
+  ctx.beginPath();
+  ctx.ellipse(4.8, 2.6, 3.2, 1.9, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 6. Golden beak
+  drawRoundedBeak("#fbbf24", "#d97706", "#2e1065");
+}
+
+function drawCuteEye(cx, cy, r, outline, isDead) {
+  ctx.fillStyle = "#ffffff";
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
@@ -1910,38 +2182,33 @@ function drawBird(world) {
     ctx.lineWidth = 1.7;
     ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(4.5, -5);
-    ctx.lineTo(8.2, -1.3);
-    ctx.moveTo(8.2, -5);
-    ctx.lineTo(4.5, -1.3);
+    ctx.moveTo(cx - 1.8, cy - 1.8);
+    ctx.lineTo(cx + 1.9, cy + 1.9);
+    ctx.moveTo(cx + 1.9, cy - 1.8);
+    ctx.lineTo(cx - 1.8, cy + 1.9);
     ctx.stroke();
   } else {
     ctx.fillStyle = "#0f172a";
     ctx.beginPath();
-    ctx.arc(7.8, -3.2, 2.5, 0, Math.PI * 2);
+    ctx.arc(cx + 1.6, cy, r * 0.46, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = "#ffffff";
     ctx.beginPath();
-    ctx.arc(8.6, -4.3, 1.1, 0, Math.PI * 2);
+    ctx.arc(cx + 2.4, cy - 1.1, r * 0.2, 0, Math.PI * 2);
     ctx.fill();
     ctx.beginPath();
-    ctx.arc(6.8, -2.2, 0.5, 0, Math.PI * 2);
+    ctx.arc(cx + 0.6, cy + 1.0, r * 0.09, 0, Math.PI * 2);
     ctx.fill();
   }
+}
 
-  // Cute rosy cheek blush
-  ctx.fillStyle = skin.blush;
-  ctx.beginPath();
-  ctx.ellipse(4.8, 2.6, 3.2, 1.9, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // 6. Cute rounded beak
+function drawRoundedBeak(topColor, botColor, outline) {
   ctx.lineJoin = "round";
-  ctx.strokeStyle = skin.outline;
+  ctx.strokeStyle = outline;
   ctx.lineWidth = 1.5;
 
-  ctx.fillStyle = skin.beakTop;
+  ctx.fillStyle = topColor;
   ctx.beginPath();
   ctx.moveTo(11, -1.4);
   ctx.quadraticCurveTo(18.5, -1.4, 20.5, 1.4);
@@ -1955,7 +2222,7 @@ function drawBird(world) {
   ctx.ellipse(15, 0.1, 2.6, 0.75, 0.12, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = skin.beakBot;
+  ctx.fillStyle = botColor;
   ctx.beginPath();
   ctx.moveTo(11.2, 3.1);
   ctx.quadraticCurveTo(16.5, 3.2, 18.5, 4.4);
@@ -1963,8 +2230,6 @@ function drawBird(world) {
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
-
-  ctx.restore();
 }
 
 function roundRectPath(context, x, y, w, h, r) {
