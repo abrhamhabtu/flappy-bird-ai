@@ -3,127 +3,389 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Flappy Bird RL</title>
+    <title>Flappy Bird AI · Interactive Neuroevolution Lab</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
     <script type="module" src="/src/main.js"></script>
   </head>
   <body>
+    <div class="bg-glow bg-glow--a" aria-hidden="true"></div>
+    <div class="bg-glow bg-glow--b" aria-hidden="true"></div>
+
     <div class="app-shell">
-      <section class="panel">
-        <div class="panel__top">
-          <div>
-            <p class="eyebrow">Real-time agent training</p>
+      <!-- LEFT PANEL: Controls, Model Architecture & Scores -->
+      <section class="panel" aria-label="Controls and model configuration">
+        <header class="panel__top">
+          <div class="brand">
+            <div class="eyebrow-row">
+              <span id="live-dot" class="status-dot" aria-hidden="true"></span>
+              <p id="status-eyebrow" class="eyebrow">Real-time agent training</p>
+            </div>
             <h1>Flappy Bird AI</h1>
           </div>
-          <button id="sound-toggle" class="sound-toggle" type="button" aria-pressed="true">Sound On</button>
-        </div>
+          <div class="header-actions">
+            <button
+              id="info-toggle"
+              class="icon-btn icon-btn--accent"
+              type="button"
+              data-topic="model"
+              title="Open interactive AI Deep-Dive Guide"
+              aria-haspopup="dialog"
+              aria-controls="explainer-modal"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"></circle>
+                <path d="M12 16v-4"></path>
+                <path d="M12 8h.01"></path>
+              </svg>
+              <span>Learn AI</span>
+            </button>
+            <button id="sound-toggle" class="icon-btn icon-btn--sound" type="button" aria-pressed="true" title="Toggle sound">
+              <svg id="sound-icon-on" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+              </svg>
+              <svg id="sound-icon-off" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                <line x1="23" y1="9" x2="17" y2="15"></line>
+                <line x1="17" y1="9" x2="23" y2="15"></line>
+              </svg>
+              <span id="sound-label">On</span>
+            </button>
+          </div>
+        </header>
 
         <div class="mode-buttons" role="group" aria-label="Mode selection">
-          <button id="player-mode-button" class="mode-button is-active" type="button">Play Yourself</button>
-          <button id="ai-mode-button" class="mode-button" type="button">Watch AI Learn</button>
+          <button id="player-mode-button" class="mode-button is-active" type="button">
+            <span class="mode-button__dot mode-button__dot--player"></span>
+            Play Yourself
+          </button>
+          <button id="ai-mode-button" class="mode-button" type="button">
+            <span class="mode-button__dot mode-button__dot--ai"></span>
+            Watch AI Learn
+          </button>
         </div>
 
         <div class="controls-grid">
-          <div class="card">
-            <p class="card__label">Mode</p>
-            <p id="mode-label" class="card__value">Player</p>
-            <p id="mode-hint" class="card__hint">Press space, click, or tap to flap.</p>
+          <div class="card card--compact">
+            <div class="card__head">
+              <div>
+                <p class="card__label">Active Mode</p>
+                <p id="mode-label" class="card__value">Human Player</p>
+              </div>
+              <div class="mode-chips">
+                <button id="vision-toggle" class="chip-toggle is-on" type="button" aria-pressed="true" title="Show AI sensor sightlines on canvas">
+                  AI Vision
+                </button>
+                <button id="speed-toggle" class="chip-toggle" type="button" title="Cycle background training speed">
+                  1× Sim
+                </button>
+              </div>
+            </div>
+            <p id="mode-hint" class="card__hint">Press Space, click, or tap the canvas to flap.</p>
+
+            <div class="customizer-row">
+              <div class="customizer-group">
+                <span class="customizer-label">Bird</span>
+                <div class="bird-picker" role="group" aria-label="Choose bird style">
+                  <button class="bird-swatch is-active" type="button" data-bird="sunny" title="Sunny Canary" aria-label="Sunny Canary"></button>
+                  <button class="bird-swatch" type="button" data-bird="sky" title="Sky Bluejay" aria-label="Sky Bluejay"></button>
+                  <button class="bird-swatch" type="button" data-bird="sakura" title="Sakura Robin" aria-label="Sakura Robin"></button>
+                  <button class="bird-swatch" type="button" data-bird="neon" title="Neon AI Bird" aria-label="Neon AI Bird"></button>
+                </div>
+              </div>
+              <div class="customizer-group customizer-group--levels">
+                <span class="customizer-label">Level</span>
+                <div class="level-picker" role="group" aria-label="Choose difficulty level">
+                  <button class="level-pill" type="button" data-level="0" title="Level 1: Chill (wider gaps, relaxed speed)">L1</button>
+                  <button class="level-pill is-active" type="button" data-level="1" title="Level 2: Classic Flappy Bird">L2</button>
+                  <button class="level-pill" type="button" data-level="2" title="Level 3: Sunset (faster, tighter gaps)">L3</button>
+                  <button class="level-pill" type="button" data-level="3" title="Level 4: Night Pro (tightest gaps, high speed)">L4</button>
+                </div>
+              </div>
+            </div>
           </div>
 
-          <div class="card">
+          <div class="card card--model card--interactive" data-topic="model" role="button" tabindex="0" title="Click to learn what a Neural Network Policy & its parameters are">
             <div class="slider-row">
               <div>
-                <p class="card__label">Model scale</p>
-                <p id="parameter-label" class="card__value">64 params</p>
+                <p class="card__label">
+                  Neural Net Size (MLP)
+                  <span class="learn-cue">Click to learn ↗</span>
+                </p>
+                <p id="parameter-label" class="card__value mono">64 params</p>
               </div>
-              <span id="network-shape" class="pill">6 → 4 → 1</span>
+              <span id="network-shape" class="pill mono">6 → 5 → 4 → 1</span>
             </div>
-            <input id="parameter-slider" type="range" min="33" max="1000" step="1" value="64" />
-            <p class="card__hint">Scales the neural net from lightweight to a 1,000 parameter model.</p>
+            <input
+              id="parameter-slider"
+              type="range"
+              min="33"
+              max="1000"
+              step="1"
+              value="64"
+              aria-label="Neural network parameter budget"
+            />
+            <div class="slider-ticks mono">
+              <span>33 tiny</span>
+              <span>64 default</span>
+              <span>256 mid</span>
+              <span>1,000 max</span>
+            </div>
+            <div class="arch-breakdown" aria-label="Parameter breakdown">
+              <p id="arch-formula" class="arch-breakdown__formula mono">
+                L1 6×5+5 (35) · L2 5×4+4 (24) · Out 4×1+1 (5)
+              </p>
+              <p id="arch-explain" class="card__hint">
+                64 trainable numbers (weights + biases) act as the bird's reflex brain — like a tiny obstacle-avoidance controller in a self-driving car.
+              </p>
+            </div>
+          </div>
+
+          <div class="card card--engine card--interactive" data-topic="evolution" role="button" tabindex="0" title="Click to learn how Neuroevolution trains without backpropagation">
+            <div class="card__head">
+              <p class="card__label">
+                How It Learns
+                <span class="learn-cue">Explain ↗</span>
+              </p>
+              <span class="badge badge--emerald">Neuroevolution</span>
+            </div>
+            <ul class="engine-facts">
+              <li>
+                <span class="engine-facts__k">AI Model</span>
+                <span class="engine-facts__v">Feed-Forward MLP (tanh → sigmoid)</span>
+              </li>
+              <li>
+                <span class="engine-facts__k">Training</span>
+                <span class="engine-facts__v">Genetic Algorithm · Top-6 Elitism</span>
+              </li>
+              <li>
+                <span class="engine-facts__k">Engine</span>
+                <span class="engine-facts__v mono">In-Browser JS · 36 parallel birds</span>
+              </li>
+            </ul>
           </div>
         </div>
 
         <div class="score-comparison">
           <div class="score-card score-card--player">
-            <p class="score-card__title">You</p>
+            <div class="score-card__head">
+              <p class="score-card__title">You</p>
+              <span class="score-card__tag">Human</span>
+            </div>
             <div class="score-card__body">
               <div class="score-item">
                 <span>Score</span>
-                <strong id="player-score-stat">0</strong>
+                <strong id="player-score-stat" class="mono">0</strong>
               </div>
               <div class="score-item">
                 <span>Best</span>
-                <strong id="player-best-score-stat">0</strong>
+                <strong id="player-best-score-stat" class="mono">0</strong>
               </div>
             </div>
           </div>
           <div class="score-card score-card--ai">
-            <p class="score-card__title">AI</p>
+            <div class="score-card__head">
+              <p class="score-card__title">AI Agent</p>
+              <span class="score-card__tag">Best Policy</span>
+            </div>
             <div class="score-card__body">
               <div class="score-item">
                 <span>Score</span>
-                <strong id="ai-score-stat">0</strong>
+                <strong id="ai-score-stat" class="mono">0</strong>
               </div>
               <div class="score-item">
                 <span>Best</span>
-                <strong id="ai-best-score-stat">0</strong>
+                <strong id="ai-best-score-stat" class="mono">0</strong>
               </div>
             </div>
           </div>
         </div>
 
         <div class="training-stats">
-          <div class="stat">
-            <span>Generation</span>
-            <strong id="generation-stat">0</strong>
+          <div class="stat stat--interactive" data-topic="evolution" role="button" tabindex="0" title="Completed evolutionary generations — click to learn">
+            <span>Gen</span>
+            <strong id="generation-stat" class="mono">0</strong>
           </div>
-          <div class="stat">
+          <div class="stat stat--interactive" data-topic="evolution" role="button" tabindex="0" title="Live step reward (+4/pipe, survival bonus, -6 crash)">
             <span>Reward</span>
-            <strong id="reward-stat">0.00</strong>
+            <strong id="reward-stat" class="mono">0.00</strong>
           </div>
-          <div class="stat">
-            <span>Entropy</span>
-            <strong id="entropy-stat">0.00</strong>
+          <div class="stat stat--interactive" data-topic="brain" role="button" tabindex="0" title="How confident the AI is in its flap/glide choice">
+            <span>Certainty</span>
+            <strong id="entropy-stat" class="mono">0.00</strong>
           </div>
-          <div class="stat">
-            <span>Population</span>
-            <strong id="lr-stat">0.012</strong>
+          <div class="stat stat--interactive" data-topic="evolution" role="button" tabindex="0" title="Birds still flying in current background generation">
+            <span>Alive</span>
+            <strong id="lr-stat" class="mono">36/36</strong>
           </div>
         </div>
       </section>
 
-      <section class="game-frame">
+      <!-- CENTER & RIGHT: Game Viewport + Narrator + Live Telemetry -->
+      <section class="game-frame" aria-label="Game viewport and AI telemetry">
         <div class="game-layout">
-          <div class="viewport">
-            <canvas id="game-canvas" width="420" height="720" aria-label="Flappy Bird canvas"></canvas>
+          <div class="viewport-column">
+            <!-- Clean HUD strip ABOVE canvas so nothing covers gameplay -->
+            <div class="canvas-topbar" aria-label="Live game status">
+              <div class="canvas-topbar__left">
+                <span id="hud-dot" class="hud-dot" aria-hidden="true"></span>
+                <span id="hud-gen" class="mono">GEN 0</span>
+                <span class="hud-sep">·</span>
+                <span id="hud-params" class="mono">64P</span>
+                <span class="hud-sep">·</span>
+                <span id="hud-alive" class="mono">36/36 ALIVE</span>
+              </div>
+              <div class="canvas-topbar__right">
+                <span id="hud-action-badge" class="hud-action mono">FLAP 0%</span>
+              </div>
+            </div>
+
+            <div class="viewport">
+              <div class="viewport__bezel">
+                <canvas id="game-canvas" width="420" height="720" aria-label="Flappy Bird canvas"></canvas>
+              </div>
+            </div>
+
+            <!-- Live Educational Narrator Caption Bar BELOW canvas -->
+            <button
+              id="narrator-bar"
+              class="narrator-bar"
+              type="button"
+              data-topic="brain"
+              title="Click to inspect the AI's live decision math"
+            >
+              <span class="narrator-bar__tag">LIVE AI LOG</span>
+              <span id="narrator-text" class="narrator-bar__text">
+                Click "Watch AI Learn" to launch 36 neural-network birds evolving in real time.
+              </span>
+              <span class="narrator-bar__more">Inspect ↗</span>
+            </button>
           </div>
 
-          <aside class="telemetry">
-            <div class="telemetry__card">
-              <p class="telemetry__eyebrow">AI Learning Live</p>
+          <aside class="telemetry" aria-label="Real-time AI telemetry">
+            <!-- Live Telemetry Metrics Card -->
+            <div class="telemetry__card telemetry__card--metrics">
+              <div class="telemetry__header">
+                <div>
+                  <p class="telemetry__eyebrow">AI Learning Live</p>
+                  <p id="telemetry-subtitle" class="telemetry__sub">Click any metric to learn what it means</p>
+                </div>
+                <span id="telemetry-status-pill" class="live-pill">Standby</span>
+              </div>
+
+              <div class="kpi-strip">
+                <button class="kpi kpi--btn" type="button" data-topic="eval" title="Average pipes cleared by the top 6 elite birds this generation">
+                  <span class="kpi__label">Top-6 Avg</span>
+                  <strong id="telemetry-eval-avg" class="kpi__val mono">0.00</strong>
+                  <span id="telemetry-eval-delta" class="kpi__delta mono">best 6 pipes</span>
+                </button>
+                <button class="kpi kpi--btn" type="button" data-topic="eval" title="Average pipes cleared across all 36 birds (including mutated explorers)">
+                  <span class="kpi__label">Flock Avg</span>
+                  <strong id="telemetry-pop-avg" class="kpi__val mono">0.00</strong>
+                  <span class="kpi__delta">all 36 birds</span>
+                </button>
+                <button class="kpi kpi--btn" type="button" data-topic="eval" title="Highest Top-6 average achieved in this session">
+                  <span class="kpi__label">Record Avg</span>
+                  <strong id="telemetry-best-avg" class="kpi__val kpi__val--gold mono">0.00</strong>
+                  <span class="kpi__delta">peak top-6</span>
+                </button>
+              </div>
+
               <dl class="telemetry__grid">
-                <div><dt>Mode</dt><dd id="telemetry-mode">Preview</dd></div>
-                <div><dt>Model</dt><dd id="telemetry-model">64 params</dd></div>
-                <div><dt>Generation</dt><dd id="telemetry-generation">0</dd></div>
-                <div><dt>Episodes</dt><dd id="telemetry-runs">0</dd></div>
-                <div><dt>Eval avg</dt><dd id="telemetry-eval-avg">0.00</dd></div>
-                <div><dt>Best avg</dt><dd id="telemetry-best-avg">0.00</dd></div>
-                <div><dt>Last eval best</dt><dd id="telemetry-last-score">0</dd></div>
-                <div><dt>Best eval best</dt><dd id="telemetry-best-score">0</dd></div>
-                <div><dt>Warm start</dt><dd id="telemetry-warm-start">70%</dd></div>
-                <div><dt>Preview flap</dt><dd id="telemetry-preview-flap">0%</dd></div>
+                <div class="telemetry__row" data-topic="evolution" role="button" tabindex="0" title="Click to learn how training runs live">
+                  <dt>Mode</dt>
+                  <dd id="telemetry-mode">Player mode</dd>
+                </div>
+                <div class="telemetry__row" data-topic="model" role="button" tabindex="0" title="Click to learn what 64 parameters means">
+                  <dt>Model Size</dt>
+                  <dd id="telemetry-model" class="mono">64 params</dd>
+                </div>
+                <div class="telemetry__row" data-topic="evolution" role="button" tabindex="0" title="Generations evolved · total bird flights simulated">
+                  <dt>Gen · Flights</dt>
+                  <dd class="mono"><span id="telemetry-generation">0</span> · <span id="telemetry-runs">0</span></dd>
+                </div>
+                <div class="telemetry__row" data-topic="eval" role="button" tabindex="0" title="Best bird score last generation vs all-time best">
+                  <dt>Last · Best Pipes</dt>
+                  <dd class="mono"><span id="telemetry-last-score">0</span> / <span id="telemetry-best-score">0</span></dd>
+                </div>
+                <div class="telemetry__row" data-topic="evolution" role="button" tabindex="0" title="Starter seed ratio & mutation strength (sigma)">
+                  <dt>Warm-start · σ</dt>
+                  <dd class="mono"><span id="telemetry-warm-start">70%</span> · <span id="telemetry-sigma">0.22</span></dd>
+                </div>
+                <div class="telemetry__row" data-topic="brain" role="button" tabindex="0" title="Live flap probability — flaps when above 52%">
+                  <dt>Flap Decision</dt>
+                  <dd class="flap-meter-cell">
+                    <div class="flap-meter" aria-hidden="true">
+                      <div id="flap-meter-fill" class="flap-meter__fill"></div>
+                      <div class="flap-meter__threshold"></div>
+                    </div>
+                    <span id="telemetry-preview-flap" class="mono">0%</span>
+                  </dd>
+                </div>
               </dl>
             </div>
 
-            <div class="telemetry__card telemetry__chart-card">
+            <!-- Live Policy Network Visualizer (Clickable!) -->
+            <div class="telemetry__card telemetry__net-card telemetry__card--interactive" data-topic="brain" role="button" tabindex="0" title="Click to inspect live sensor values & neural activations">
               <div class="telemetry__chart-head">
-                <p class="telemetry__eyebrow">Recent Eval Averages</p>
-                <span id="telemetry-eval-caption">Last 12 generations</span>
+                <p class="telemetry__eyebrow">Live Policy Brain <span class="learn-cue learn-cue--dark">Inspect ↗</span></p>
+                <span id="net-vis-caption" class="mono">6 → 5 → 4 → 1</span>
               </div>
-              <canvas id="eval-chart" width="280" height="96" aria-label="Recent evaluation averages chart"></canvas>
+              <canvas id="net-canvas" width="290" height="108" aria-label="Live neural network activations"></canvas>
+              <div class="sensor-legend">
+                <span title="Vertical distance to gap center">ΔY</span>
+                <span title="Bird vertical speed">Vel</span>
+                <span title="Horizontal distance to pipe">Dist</span>
+                <span title="Clearance to top pipe">Top</span>
+                <span title="Clearance to bottom pipe">Bot</span>
+                <span title="Score progress">Prog</span>
+              </div>
+            </div>
+
+            <!-- Score Progress Chart (Clickable!) -->
+            <div class="telemetry__card telemetry__chart-card telemetry__card--interactive" data-topic="eval" role="button" tabindex="0" title="Click to understand Top-6 Avg vs Flock Avg">
+              <div class="telemetry__chart-head">
+                <p class="telemetry__eyebrow">AI Score Progress <span class="learn-cue learn-cue--dark">Explain ↗</span></p>
+                <span id="telemetry-eval-caption" class="mono">Waiting…</span>
+              </div>
+              <canvas id="eval-chart" width="290" height="104" aria-label="AI score progress per generation chart"></canvas>
+              <div class="chart-legend">
+                <span class="chart-legend__item"><i class="dot dot--gold"></i>Top-6 Avg (pipes)</span>
+                <span class="chart-legend__item"><i class="dot dot--cyan"></i>Flock Avg (36 birds)</span>
+              </div>
             </div>
           </aside>
         </div>
       </section>
+    </div>
+
+    <!-- INTERACTIVE AI LEARNING INSPECTOR MODAL -->
+    <div id="explainer-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" hidden>
+      <div class="modal__backdrop" data-close-modal></div>
+      <div class="modal__panel">
+        <div class="modal__head">
+          <div>
+            <p class="eyebrow">Interactive AI Engineering Explorer</p>
+            <h2 id="modal-title">How This AI Works</h2>
+          </div>
+          <button id="modal-close" class="icon-btn" type="button" aria-label="Close explorer">✕ Close</button>
+        </div>
+
+        <nav class="topic-tabs" role="tablist" aria-label="AI Learning Topics">
+          <button class="topic-tab is-active" type="button" role="tab" data-tab="model">1. Model & Params</button>
+          <button class="topic-tab" type="button" role="tab" data-tab="brain">2. Live Brain</button>
+          <button class="topic-tab" type="button" role="tab" data-tab="evolution">3. Neuroevolution</button>
+          <button class="topic-tab" type="button" role="tab" data-tab="eval">4. Score & Evals</button>
+          <button class="topic-tab" type="button" role="tab" data-tab="sensors">5. Real-World AI</button>
+        </nav>
+
+        <div id="modal-content" class="modal__body"></div>
+      </div>
     </div>
   </body>
 </html>

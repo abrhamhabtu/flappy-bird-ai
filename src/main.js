@@ -4,14 +4,24 @@ const canvas = document.querySelector("#game-canvas");
 const ctx = canvas.getContext("2d");
 
 const ui = {
+  liveDot: document.querySelector("#live-dot"),
+  statusEyebrow: document.querySelector("#status-eyebrow"),
   playerModeButton: document.querySelector("#player-mode-button"),
   aiModeButton: document.querySelector("#ai-mode-button"),
   soundToggle: document.querySelector("#sound-toggle"),
+  soundIconOn: document.querySelector("#sound-icon-on"),
+  soundIconOff: document.querySelector("#sound-icon-off"),
+  soundLabel: document.querySelector("#sound-label"),
+  infoToggle: document.querySelector("#info-toggle"),
+  visionToggle: document.querySelector("#vision-toggle"),
+  speedToggle: document.querySelector("#speed-toggle"),
   modeLabel: document.querySelector("#mode-label"),
   modeHint: document.querySelector("#mode-hint"),
   parameterSlider: document.querySelector("#parameter-slider"),
   parameterLabel: document.querySelector("#parameter-label"),
   networkShape: document.querySelector("#network-shape"),
+  archFormula: document.querySelector("#arch-formula"),
+  archExplain: document.querySelector("#arch-explain"),
   generation: document.querySelector("#generation-stat"),
   playerScore: document.querySelector("#player-score-stat"),
   aiScore: document.querySelector("#ai-score-stat"),
@@ -20,18 +30,39 @@ const ui = {
   reward: document.querySelector("#reward-stat"),
   entropy: document.querySelector("#entropy-stat"),
   learningRate: document.querySelector("#lr-stat"),
+  telemetrySubtitle: document.querySelector("#telemetry-subtitle"),
+  telemetryStatusPill: document.querySelector("#telemetry-status-pill"),
   telemetryMode: document.querySelector("#telemetry-mode"),
   telemetryModel: document.querySelector("#telemetry-model"),
   telemetryGeneration: document.querySelector("#telemetry-generation"),
   telemetryRuns: document.querySelector("#telemetry-runs"),
   telemetryEvalAvg: document.querySelector("#telemetry-eval-avg"),
+  telemetryEvalDelta: document.querySelector("#telemetry-eval-delta"),
+  telemetryPopAvg: document.querySelector("#telemetry-pop-avg"),
   telemetryBestAvg: document.querySelector("#telemetry-best-avg"),
   telemetryLastScore: document.querySelector("#telemetry-last-score"),
   telemetryBestScore: document.querySelector("#telemetry-best-score"),
   telemetryWarmStart: document.querySelector("#telemetry-warm-start"),
+  telemetrySigma: document.querySelector("#telemetry-sigma"),
   telemetryPreviewFlap: document.querySelector("#telemetry-preview-flap"),
+  flapMeterFill: document.querySelector("#flap-meter-fill"),
   telemetryEvalCaption: document.querySelector("#telemetry-eval-caption"),
+  netVisCaption: document.querySelector("#net-vis-caption"),
   evalChart: document.querySelector("#eval-chart"),
+  netCanvas: document.querySelector("#net-canvas"),
+  hudDot: document.querySelector("#hud-dot"),
+  hudGen: document.querySelector("#hud-gen"),
+  hudParams: document.querySelector("#hud-params"),
+  hudAlive: document.querySelector("#hud-alive"),
+  hudActionBadge: document.querySelector("#hud-action-badge"),
+  narratorText: document.querySelector("#narrator-text"),
+  birdSwatches: Array.from(document.querySelectorAll(".bird-swatch")),
+  levelPills: Array.from(document.querySelectorAll(".level-pill")),
+  modal: document.querySelector("#explainer-modal"),
+  modalClose: document.querySelector("#modal-close"),
+  modalTitle: document.querySelector("#modal-title"),
+  modalContent: document.querySelector("#modal-content"),
+  topicTabs: Array.from(document.querySelectorAll(".topic-tab")),
 };
 
 const GAME = {
@@ -51,13 +82,181 @@ const GAME = {
   fixedDt: 1 / 60,
 };
 
-canvas.width = GAME.width;
-canvas.height = GAME.height;
-ctx.imageSmoothingEnabled = false;
+const RENDER_SCALE = 2;
+canvas.width = GAME.width * RENDER_SCALE;
+canvas.height = GAME.height * RENDER_SCALE;
+ctx.imageSmoothingEnabled = true;
+
+function setupHiDPICanvas(el, cssW, cssH) {
+  const surface = { el, ctx: el.getContext("2d"), width: cssW, height: cssH, dpr: 1 };
+  syncCanvasSurface(surface);
+  return surface;
+}
+
+function syncCanvasSurface(surface) {
+  const rect = surface.el.getBoundingClientRect();
+  const cssW = Math.max(120, Math.round(rect.width || surface.width));
+  const cssH = Math.max(80, Math.round(rect.height || surface.height));
+  const dpr = Math.min(window.devicePixelRatio || 2, 2);
+  const targetW = Math.round(cssW * dpr);
+  const targetH = Math.round(cssH * dpr);
+  if (surface.el.width !== targetW || surface.el.height !== targetH) {
+    surface.el.width = targetW;
+    surface.el.height = targetH;
+  }
+  surface.width = cssW;
+  surface.height = cssH;
+  surface.dpr = dpr;
+  surface.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  surface.ctx.imageSmoothingEnabled = true;
+}
+
+const evalChartSurface = setupHiDPICanvas(ui.evalChart, 290, 104);
+const netCanvasSurface = setupHiDPICanvas(ui.netCanvas, 290, 108);
+
+const SPEED_PRESETS = [
+  { label: "1× Sim", steps: 10 },
+  { label: "2× Sim", steps: 20 },
+  { label: "4× Sim", steps: 40 },
+];
+
+const BIRD_SKINS = {
+  sunny: {
+    name: "Sunny Canary",
+    body: ["#fef08a", "#facc15", "#f59e0b", "#d97706"],
+    belly: "#fffbeb",
+    wing: ["#ffffff", "#fef9c3", "#fde047"],
+    tail: "#f59e0b",
+    tuft: "#facc15",
+    outline: "#4a250b",
+    wingOutline: "#6b3710",
+    blush: "rgba(251, 113, 133, 0.36)",
+    beakTop: "#fb7145",
+    beakBot: "#ea580c",
+    trail: "#fff8dc",
+  },
+  sky: {
+    name: "Sky Bluejay",
+    body: ["#e0f2fe", "#38bdf8", "#0284c7", "#0369a1"],
+    belly: "#f8fafc",
+    wing: ["#ffffff", "#e0f2fe", "#7dd3fc"],
+    tail: "#0284c7",
+    tuft: "#38bdf8",
+    outline: "#0c2d48",
+    wingOutline: "#075985",
+    blush: "rgba(251, 113, 133, 0.32)",
+    beakTop: "#fbbf24",
+    beakBot: "#d97706",
+    trail: "#bae6fd",
+  },
+  sakura: {
+    name: "Sakura Robin",
+    body: ["#fce7f3", "#f9a8d4", "#f472b6", "#db2777"],
+    belly: "#fff5f7",
+    wing: ["#ffffff", "#fce7f3", "#fbcfe8"],
+    tail: "#f472b6",
+    tuft: "#f9a8d4",
+    outline: "#500724",
+    wingOutline: "#831843",
+    blush: "rgba(244, 63, 94, 0.38)",
+    beakTop: "#fbbf24",
+    beakBot: "#ea580c",
+    trail: "#fbcfe8",
+  },
+  neon: {
+    name: "Neon AI Bird",
+    body: ["#d1fae5", "#34d399", "#10b981", "#0f766e"],
+    belly: "#ecfdf5",
+    wing: ["#ffffff", "#ccfbf1", "#5eead4"],
+    tail: "#0ea5e9",
+    tuft: "#38bdf8",
+    outline: "#063b36",
+    wingOutline: "#115e59",
+    blush: "rgba(56, 189, 248, 0.35)",
+    beakTop: "#fbbf24",
+    beakBot: "#f59e0b",
+    trail: "#6ee7b7",
+  },
+};
+
+const LEVELS = [
+  {
+    id: 0,
+    code: "L1",
+    name: "Chill",
+    basePipeGap: 128,
+    minPipeGap: 108,
+    scrollSpeed: 104,
+    gravity: 900,
+    sky: ["#5bc0eb", "#91d8f4", "#d6f3fc", "#eefbe9"],
+    cloudShade: "#d4edf8",
+    cityFar: "rgba(186, 228, 238, 0.78)",
+    cityNear: "rgba(166, 215, 228, 0.85)",
+    hillFar: "#76d178",
+    hillNear: "#57bc59",
+    sunColor: "rgba(255, 252, 226, 0.7)",
+    isNight: false,
+  },
+  {
+    id: 1,
+    code: "L2",
+    name: "Classic",
+    basePipeGap: 112,
+    minPipeGap: 92,
+    scrollSpeed: 118,
+    gravity: 980,
+    sky: ["#3ca6dc", "#6ecae8", "#bfeaf7", "#e5f6e8"],
+    cloudShade: "#cde8f5",
+    cityFar: "rgba(182, 224, 234, 0.78)",
+    cityNear: "rgba(162, 212, 224, 0.85)",
+    hillFar: "#6ec770",
+    hillNear: "#52b454",
+    sunColor: "rgba(255, 251, 224, 0.65)",
+    isNight: false,
+  },
+  {
+    id: 2,
+    code: "L3",
+    name: "Sunset",
+    basePipeGap: 102,
+    minPipeGap: 84,
+    scrollSpeed: 132,
+    gravity: 1020,
+    sky: ["#3b427b", "#8a5a83", "#e68a6e", "#f9cf8b"],
+    cloudShade: "#e8b4a8",
+    cityFar: "rgba(128, 90, 126, 0.65)",
+    cityNear: "rgba(96, 66, 102, 0.82)",
+    hillFar: "#5f8c5a",
+    hillNear: "#436e44",
+    sunColor: "rgba(255, 210, 130, 0.78)",
+    isNight: false,
+  },
+  {
+    id: 3,
+    code: "L4",
+    name: "Night",
+    basePipeGap: 94,
+    minPipeGap: 78,
+    scrollSpeed: 146,
+    gravity: 1060,
+    sky: ["#0b132b", "#1c2541", "#2b3d63", "#3a506b"],
+    cloudShade: "#2a3f63",
+    cityFar: "rgba(28, 43, 72, 0.88)",
+    cityNear: "rgba(19, 31, 56, 0.94)",
+    hillFar: "#275849",
+    hillNear: "#1b4337",
+    sunColor: "rgba(241, 245, 249, 0.85)",
+    isNight: true,
+  },
+];
 
 const appState = {
   mode: "player",
   aiPaused: false,
+  showVision: true,
+  speedIndex: 0,
+  birdSkin: "sunny",
+  levelIndex: 1,
   playerScore: 0,
   playerBestScore: 0,
   generation: 0,
@@ -65,7 +264,13 @@ const appState = {
   entropy: 0,
   lastTime: performance.now(),
   accumulator: 0,
+  visualTime: 0,
+  trail: [],
 };
+
+function currentLevel() {
+  return LEVELS[appState.levelIndex] ?? LEVELS[1];
+}
 
 class SoundEngine {
   constructor() {
@@ -98,20 +303,21 @@ class SoundEngine {
 
     if (type === "flap") {
       this.playLayeredTone([
-        { type: "square", start: 720, end: 430, gain: 0.022, duration: 0.075 },
+        { type: "sine", start: 540, end: 360, gain: 0.025, duration: 0.065 },
+        { type: "triangle", start: 720, end: 440, gain: 0.015, duration: 0.06 },
       ]);
       return;
     }
 
     if (type === "score") {
       this.playLayeredTone([
-        { type: "square", start: 880, end: 1320, gain: 0.03, duration: 0.08 },
+        { type: "sine", start: 880, end: 1320, gain: 0.032, duration: 0.09 },
       ]);
       return;
     }
 
     this.playLayeredTone([
-      { type: "triangle", start: 260, end: 110, gain: 0.035, duration: 0.18 },
+      { type: "triangle", start: 260, end: 95, gain: 0.038, duration: 0.18 },
     ]);
   }
 
@@ -139,13 +345,49 @@ class SoundEngine {
 }
 
 const sound = new SoundEngine();
-const chartCtx = ui.evalChart.getContext("2d");
-chartCtx.imageSmoothingEnabled = false;
-const CLOUDS = [
-  { x: 6, y: 72, w: 60, h: 28 },
-  { x: 76, y: 92, w: 82, h: 36 },
-  { x: 172, y: 68, w: 64, h: 30 },
-  { x: 228, y: 94, w: 76, h: 34 },
+
+// Multi-layered clouds with organic puff definitions & parallax speeds
+const CLOUD_LAYERS = [
+  // Distant soft wispy clouds
+  { x: 18, y: 54, scale: 0.72, speed: 6, alpha: 0.58, variant: 0 },
+  { x: 162, y: 40, scale: 0.64, speed: 5, alpha: 0.52, variant: 1 },
+  { x: 274, y: 74, scale: 0.68, speed: 6.5, alpha: 0.5, variant: 2 },
+  // Midground sculpted cumulus clouds
+  { x: -10, y: 102, scale: 1.0, speed: 13, alpha: 0.94, variant: 1 },
+  { x: 112, y: 82, scale: 1.15, speed: 16, alpha: 0.96, variant: 0 },
+  { x: 232, y: 116, scale: 0.92, speed: 14, alpha: 0.92, variant: 2 },
+];
+
+const CLOUD_PUFF_VARIANTS = [
+  // Classic tall cumulus
+  [
+    { dx: -26, dy: 6, r: 12 },
+    { dx: -13, dy: -2, r: 16 },
+    { dx: 3, dy: -8, r: 19 },
+    { dx: 19, dy: -1, r: 15 },
+    { dx: 30, dy: 7, r: 11 },
+    { dx: 0, dy: 7, r: 15 },
+    { dx: -14, dy: 8, r: 12 },
+    { dx: 15, dy: 8, r: 12 },
+  ],
+  // Wide billowy cloud
+  [
+    { dx: -30, dy: 7, r: 11 },
+    { dx: -17, dy: 0, r: 15 },
+    { dx: -2, dy: -5, r: 17 },
+    { dx: 14, dy: -4, r: 16 },
+    { dx: 27, dy: 4, r: 12 },
+    { dx: -8, dy: 8, r: 13 },
+    { dx: 9, dy: 8, r: 13 },
+  ],
+  // Compact fluffy puff
+  [
+    { dx: -20, dy: 6, r: 11 },
+    { dx: -7, dy: -4, r: 15 },
+    { dx: 8, dy: -6, r: 16 },
+    { dx: 21, dy: 5, r: 11 },
+    { dx: 0, dy: 7, r: 13 },
+  ],
 ];
 
 function hashNoise(seed, index) {
@@ -180,7 +422,8 @@ function createPipe(index, seed) {
 }
 
 function currentPipeGap(score) {
-  return Math.max(GAME.minPipeGap, GAME.basePipeGap - Math.min(score, 14) * 1.6);
+  const lvl = currentLevel();
+  return Math.max(lvl.minPipeGap, lvl.basePipeGap - Math.min(score, 14) * 1.5);
 }
 
 class GameWorld {
@@ -194,6 +437,9 @@ class GameWorld {
     this.autoplay = autoplay;
     this.phase = autoplay ? "running" : "ready";
     this.time = 0;
+    this.hitFlash = 0;
+    this.deadTimer = 0;
+    this.groundY = GAME.height - GAME.floorHeight - 3;
     this.spawnIndex = 0;
     this.spawnAccumulator = 0;
     this.score = 0;
@@ -254,11 +500,11 @@ class GameWorld {
   }
 
   step(dt) {
-    this.time += dt;
     this.reward = 0;
     let scored = false;
 
     if (this.phase === "ready") {
+      this.time += dt;
       this.bird.y = 230 + Math.sin(this.time * 4.6) * 6;
       this.bird.angle = Math.sin(this.time * 4.6) * 0.05;
       this.bird.wingTimer += dt;
@@ -267,14 +513,28 @@ class GameWorld {
     }
 
     if (this.phase === "dead") {
+      this.hitFlash = Math.max(0, this.hitFlash - dt);
+      this.deadTimer += dt;
+      if (this.bird.y < this.groundY) {
+        this.bird.vy += currentLevel().gravity * 1.45 * dt;
+        this.bird.y = Math.min(this.groundY, this.bird.y + this.bird.vy * dt);
+        this.bird.angle = Math.min(Math.PI / 2, this.bird.angle + 8.5 * dt);
+      } else {
+        this.bird.y = this.groundY;
+        this.bird.vy = 0;
+        this.bird.angle = Math.PI / 2;
+      }
       return { ended: true, reward: 0, scored: false, crashed: false };
     }
+
+    this.time += dt;
+    const lvl = currentLevel();
 
     this.bird.flapCooldown = Math.max(0, this.bird.flapCooldown - dt);
     this.bird.wingTimer += dt;
     this.bird.wingFrame = Math.floor(this.bird.wingTimer * 14) % 3;
 
-    this.spawnAccumulator += GAME.scrollSpeed * dt;
+    this.spawnAccumulator += lvl.scrollSpeed * dt;
     if (this.spawnAccumulator >= GAME.pipeSpacing) {
       this.spawnAccumulator -= GAME.pipeSpacing;
       this.pipes.push(createPipe(this.spawnIndex, this.seed));
@@ -282,7 +542,7 @@ class GameWorld {
     }
 
     for (const pipe of this.pipes) {
-      pipe.x -= GAME.scrollSpeed * dt;
+      pipe.x -= lvl.scrollSpeed * dt;
       if (!pipe.passed && pipe.x + GAME.pipeWidth < this.bird.x) {
         pipe.passed = true;
         this.score += 1;
@@ -293,7 +553,7 @@ class GameWorld {
 
     this.pipes = this.pipes.filter((pipe) => pipe.x + GAME.pipeWidth > -32);
 
-    this.bird.vy += GAME.gravity * dt;
+    this.bird.vy += lvl.gravity * dt;
     this.bird.y += this.bird.vy * dt;
     this.bird.angle = clamp(this.bird.vy / 320, -0.55, 1.2);
 
@@ -304,6 +564,14 @@ class GameWorld {
 
     if (this.hasCollision()) {
       this.phase = "dead";
+      this.hitFlash = 0.22;
+      this.deadTimer = 0;
+      if (this.bird.y >= this.groundY) {
+        this.bird.y = this.groundY;
+        this.bird.vy = 0;
+      } else {
+        this.bird.vy = Math.max(this.bird.vy, 55);
+      }
       this.reward -= 6;
       return { ended: true, reward: this.reward, scored, crashed: true };
     }
@@ -382,6 +650,10 @@ class NeuralNet {
   }
 
   predict(input) {
+    return this.predictWithTrace(input).prob;
+  }
+
+  predictWithTrace(input) {
     let cursor = 0;
     const hiddenA = new Array(this.hiddenA);
     for (let i = 0; i < this.hiddenA; i += 1) {
@@ -396,8 +668,9 @@ class NeuralNet {
     }
 
     let features = hiddenA;
+    let hiddenB = null;
     if (this.hiddenB > 0) {
-      const hiddenB = new Array(this.hiddenB);
+      hiddenB = new Array(this.hiddenB);
       for (let i = 0; i < this.hiddenB; i += 1) {
         let sum = 0;
         for (let j = 0; j < this.hiddenA; j += 1) {
@@ -424,8 +697,35 @@ class NeuralNet {
       cursor += 1;
     }
 
-    return sigmoid(logit);
+    const prob = sigmoid(logit);
+    return { inputs: input, hiddenA, hiddenB, logit, prob };
   }
+}
+
+function describeArchitecture(net) {
+  const l1 = net.inputSize * net.hiddenA + net.hiddenA;
+  const parts = [`L1 ${net.inputSize}×${net.hiddenA}+${net.hiddenA} (${l1})`];
+  let outInputs = net.hiddenA;
+  if (net.hiddenB > 0) {
+    const l2 = net.hiddenA * net.hiddenB + net.hiddenB;
+    parts.push(`L2 ${net.hiddenA}×${net.hiddenB}+${net.hiddenB} (${l2})`);
+    outInputs = net.hiddenB;
+  }
+  const out = outInputs + 1;
+  parts.push(`Out ${outInputs}×1+1 (${out})`);
+  if (net.extraParams > 0) {
+    parts.push(`Skip +${net.extraParams}`);
+  }
+  const formula = parts.join(" · ");
+
+  const depthText = net.hiddenB > 0 ? "2 tanh hidden layers" : "1 tanh hidden layer";
+  const skipText =
+    net.extraParams > 0
+      ? ` plus ${net.extraParams} non-linear residual skip feature${net.extraParams === 1 ? "" : "s"}`
+      : "";
+  const explain = `${net.params} trainable Float32 weights & biases across ${depthText}${skipText} map 6 live sensors to a sigmoid flap probability.`;
+
+  return { formula, explain };
 }
 
 function createHeuristicNetwork(inputSize, targetParams) {
@@ -454,10 +754,6 @@ function createHeuristicNetwork(inputSize, targetParams) {
     }
   };
 
-  // input[0] = bird offset from gap center
-  // input[1] = vertical velocity
-  // input[2] = horizontal distance to next pipe
-  // input[4] = distance to the lower edge of the gap
   setW1(0, 0, 3.3);
   setW1(0, 1, 1.7);
   setW1(0, 2, -1.4);
@@ -580,17 +876,22 @@ class EvolutionTrainer {
     this.bestScore = 0;
     this.averageFitness = 0;
     this.evalAverage = 0;
+    this.popEvalAverage = 0;
     this.bestEvalAverage = 0;
     this.lastScore = 0;
     this.lastGenerationBestScore = 0;
     this.totalRuns = 0;
     this.evalHistory = [];
+    this.popEvalHistory = [];
+    this.aliveCount = this.populationSize;
+    this.mutationScale = clamp(0.26 - paramBudget / 8000, 0.08, 0.22);
     this.actionConfidence = 0;
     this.previewFlap = 0;
     this.demoLastScore = 0;
+    this.lastTrace = null;
     this.bestNetwork = createHeuristicNetwork(this.inputSize, paramBudget);
     this.demoWorld = new GameWorld({ seed: 7, autoplay: true });
-    this.simStepsPerFrame = 10;
+    this.simStepsPerFrame = SPEED_PRESETS[0].steps;
     this.startGeneration();
     this.resetDemo();
   }
@@ -601,14 +902,19 @@ class EvolutionTrainer {
     this.bestScore = 0;
     this.averageFitness = 0;
     this.evalAverage = 0;
+    this.popEvalAverage = 0;
     this.bestEvalAverage = 0;
     this.lastScore = 0;
     this.lastGenerationBestScore = 0;
     this.totalRuns = 0;
     this.evalHistory = [];
+    this.popEvalHistory = [];
+    this.aliveCount = this.populationSize;
+    this.mutationScale = clamp(0.26 - paramBudget / 8000, 0.08, 0.22);
     this.actionConfidence = 0;
     this.previewFlap = 0;
     this.demoLastScore = 0;
+    this.lastTrace = null;
     this.parents = null;
     this.generation = 0;
     this.bestNetwork = createHeuristicNetwork(this.inputSize, paramBudget);
@@ -622,6 +928,7 @@ class EvolutionTrainer {
 
   startGeneration() {
     const seed = this.createGenerationSeed();
+    this.aliveCount = this.populationSize;
     if (!this.parents) {
       this.population = Array.from({ length: this.populationSize }, (_, index) => ({
         net:
@@ -640,6 +947,7 @@ class EvolutionTrainer {
 
     const elites = this.parents.slice(0, this.eliteCount);
     const mutationScale = clamp(0.26 - this.paramBudget / 8000, 0.08, 0.22);
+    this.mutationScale = mutationScale;
 
     this.population = [];
     this.population.push({
@@ -680,19 +988,27 @@ class EvolutionTrainer {
     this.evalAverage =
       this.population.slice(0, this.eliteCount).reduce((sum, agent) => sum + agent.world.score, 0) /
       this.eliteCount;
+    this.popEvalAverage =
+      this.population.reduce((sum, agent) => sum + agent.world.score, 0) / this.population.length;
     this.bestEvalAverage = Math.max(this.bestEvalAverage, this.evalAverage);
     this.lastGenerationBestScore = generationBest.world.score;
     this.lastScore = generationBest.world.score;
+
     this.evalHistory.push(this.evalAverage);
-    if (this.evalHistory.length > 24) {
+    this.popEvalHistory.push(this.popEvalAverage);
+    if (this.evalHistory.length > 32) {
       this.evalHistory.shift();
+      this.popEvalHistory.shift();
     }
     this.bestScore = Math.max(this.bestScore, generationBest.world.score);
 
     if (generationBest.fitness >= this.bestFitness) {
       this.bestFitness = generationBest.fitness;
       this.bestNetwork = generationBest.net.clone();
-      this.resetDemo();
+      // Do not cut off a falling dead demo bird mid-fall
+      if (this.demoWorld.phase !== "dead") {
+        this.resetDemo();
+      }
     }
 
     this.generation += 1;
@@ -720,6 +1036,7 @@ class EvolutionTrainer {
         }
       }
 
+      this.aliveCount = living;
       if (living === 0) {
         this.evolve();
         return;
@@ -728,7 +1045,6 @@ class EvolutionTrainer {
   }
 
   resetDemo() {
-    // Capture the score of the run that just ended before wiping the world
     this.demoLastScore = this.demoWorld.score;
     this.bestScore = Math.max(this.bestScore, this.demoLastScore);
     this.demoWorld.reset(this.createGenerationSeed() + 11, true);
@@ -736,13 +1052,25 @@ class EvolutionTrainer {
   }
 
   updateDemo() {
+    if (this.demoWorld.phase === "dead") {
+      this.demoWorld.step(GAME.fixedDt);
+      if (this.demoWorld.bird.y >= this.demoWorld.groundY && this.demoWorld.deadTimer >= 0.48) {
+        this.resetDemo();
+        this.demoReward = 0;
+        this.actionConfidence = 0;
+        this.previewFlap = 0;
+      }
+      return;
+    }
+
     const observation = this.demoWorld.getObservation();
-    const flapProb = this.bestNetwork.predict(observation);
+    const trace = this.bestNetwork.predictWithTrace(observation);
+    this.lastTrace = trace;
+    const flapProb = trace.prob;
     this.actionConfidence = flapProb;
     this.previewFlap = flapProb;
-    let flapped = false;
     if (flapProb > 0.52) {
-      flapped = this.demoWorld.flap();
+      const flapped = this.demoWorld.flap();
       if (flapped) {
         sound.play("flap");
       }
@@ -755,10 +1083,7 @@ class EvolutionTrainer {
       sound.play("hit");
     }
     if (ended) {
-      this.resetDemo();
-      this.demoReward = 0;
-      this.actionConfidence = 0;
-      this.previewFlap = 0;
+      this.demoReward = reward;
       return;
     }
     this.demoReward = reward;
@@ -768,16 +1093,29 @@ class EvolutionTrainer {
 const playerWorld = new GameWorld({ seed: 5, autoplay: false });
 const trainer = new EvolutionTrainer(Number(ui.parameterSlider.value));
 
+function updateArchitectureReadout() {
+  const { formula, explain } = describeArchitecture(trainer.bestNetwork);
+  ui.archFormula.textContent = formula;
+  ui.archExplain.textContent = explain;
+  if (!ui.modal.hidden && activeTopic === "model") {
+    renderTopicContent("model");
+  }
+}
+
 function setMode(mode) {
   appState.mode = mode;
   appState.aiPaused = false;
   ui.playerModeButton.classList.toggle("is-active", mode === "player");
   ui.aiModeButton.classList.toggle("is-active", mode === "ai");
-  ui.modeLabel.textContent = mode === "ai" ? "AI" : "Player";
+  ui.modeLabel.textContent = mode === "ai" ? "AI Live Trainer" : "Human Player";
   ui.modeHint.textContent =
     mode === "ai"
-      ? "Watch the current best agent play. Click the game area to pause or resume AI training."
-      : "Press space, click, or tap to flap.";
+      ? "36 agents evolve in background while the best policy plays live. Click game canvas to pause."
+      : "Press Space, click, or tap the canvas to flap.";
+  if (playerWorld.phase === "dead" && playerWorld.deadTimer < 0.35) {
+    return;
+  }
+
   playerWorld.reset(5, false);
 }
 
@@ -806,11 +1144,19 @@ function onPrimaryAction() {
     return;
   }
 
+  if (playerWorld.phase === "dead" && playerWorld.deadTimer < 0.35) {
+    return;
+  }
+
   playerWorld.reset(5, false);
 }
 
 function updatePlayer() {
   const result = playerWorld.step(GAME.fixedDt);
+  // Keep neural visualizer alive on player observations too so user can see what the AI *would* do
+  const obs = playerWorld.getObservation();
+  trainer.lastTrace = trainer.bestNetwork.predictWithTrace(obs);
+  trainer.previewFlap = trainer.lastTrace.prob;
   if (result.scored) {
     sound.play("score");
   }
@@ -827,152 +1173,449 @@ function updateAi() {
   trainer.updateDemo();
 }
 
-function drawEvalChart() {
-  const { width, height } = ui.evalChart;
-  chartCtx.clearRect(0, 0, width, height);
+// ============================================================
+// LIVE NEURAL NETWORK VISUALIZER
+// ============================================================
+function drawNeuralNetVisualizer() {
+  syncCanvasSurface(netCanvasSurface);
+  const { ctx: nCtx, width, height } = netCanvasSurface;
+  nCtx.clearRect(0, 0, width, height);
 
-  chartCtx.fillStyle = "#142532";
-  chartCtx.fillRect(0, 0, width, height);
+  const net = trainer.bestNetwork;
+  const trace = trainer.lastTrace ?? net.predictWithTrace(activeWorld().getObservation());
 
-  chartCtx.strokeStyle = "rgba(255,255,255,0.08)";
-  chartCtx.lineWidth = 1;
-  for (let i = 1; i <= 3; i += 1) {
-    const y = Math.round((height / 4) * i) + 0.5;
-    chartCtx.beginPath();
-    chartCtx.moveTo(0, y);
-    chartCtx.lineTo(width, y);
-    chartCtx.stroke();
+  const layers = [
+    { values: trace.inputs, total: net.inputSize, color: "#38bdf8" },
+    { values: trace.hiddenA, total: net.hiddenA, color: "#a78bfa" },
+  ];
+  if (net.hiddenB > 0 && trace.hiddenB) {
+    layers.push({ values: trace.hiddenB, total: net.hiddenB, color: "#34d399" });
+  }
+  layers.push({ values: [trace.prob], total: 1, color: trace.prob > 0.52 ? "#fbbf24" : "#64748b" });
+
+  const maxVisible = 7;
+  const padX = 24;
+  const padY = 14;
+  const colSpan = (width - padX * 2) / Math.max(1, layers.length - 1);
+
+  const nodeCoords = layers.map((layer, colIdx) => {
+    const count = Math.min(layer.values.length, maxVisible);
+    const x = padX + colIdx * colSpan;
+    const availH = height - padY * 2;
+    const stepY = count === 1 ? 0 : availH / (count - 1);
+    const startY = count === 1 ? height / 2 : padY;
+    const coords = [];
+    for (let i = 0; i < count; i += 1) {
+      coords.push({ x, y: startY + i * stepY, val: layer.values[i] ?? 0 });
+    }
+    return { coords, overflow: layer.total - count, color: layer.color };
+  });
+
+  // Draw weighted connections between adjacent layers
+  for (let l = 0; l < nodeCoords.length - 1; l += 1) {
+    const fromLayer = nodeCoords[l].coords;
+    const toLayer = nodeCoords[l + 1].coords;
+    for (let i = 0; i < fromLayer.length; i += 1) {
+      for (let j = 0; j < toLayer.length; j += 1) {
+        const signal = clamp((fromLayer[i].val + toLayer[j].val) * 0.5, -1, 1);
+        const strength = Math.abs(signal);
+        nCtx.strokeStyle =
+          signal >= 0
+            ? `rgba(56, 189, 248, ${0.08 + strength * 0.34})`
+            : `rgba(251, 113, 133, ${0.08 + strength * 0.3})`;
+        nCtx.lineWidth = 0.7 + strength * 1.1;
+        nCtx.beginPath();
+        nCtx.moveTo(fromLayer[i].x, fromLayer[i].y);
+        nCtx.lineTo(toLayer[j].x, toLayer[j].y);
+        nCtx.stroke();
+      }
+    }
   }
 
-  const values = trainer.evalHistory;
-  if (values.length === 0) {
-    chartCtx.fillStyle = "#91a9b7";
-    chartCtx.font = '10px "Avenir Next", sans-serif';
-    chartCtx.fillText("Waiting for generations...", 14, 52);
+  // Draw nodes
+  nodeCoords.forEach((layer, lIdx) => {
+    const isOutput = lIdx === nodeCoords.length - 1;
+    layer.coords.forEach((node) => {
+      const mag = isOutput ? node.val : Math.min(1, Math.abs(node.val));
+      const r = isOutput ? 7.5 : 4.2 + mag * 1.4;
+
+      if (mag > 0.35) {
+        nCtx.save();
+        nCtx.fillStyle = isOutput
+          ? node.val > 0.52
+            ? "rgba(251, 191, 36, 0.28)"
+            : "rgba(100, 116, 139, 0.2)"
+          : node.val >= 0
+            ? "rgba(56, 189, 248, 0.22)"
+            : "rgba(251, 113, 133, 0.22)";
+        nCtx.beginPath();
+        nCtx.arc(node.x, node.y, r + 3.5, 0, Math.PI * 2);
+        nCtx.fill();
+        nCtx.restore();
+      }
+
+      nCtx.beginPath();
+      nCtx.arc(node.x, node.y, r, 0, Math.PI * 2);
+      nCtx.fillStyle = isOutput
+        ? node.val > 0.52
+          ? "#fbbf24"
+          : "#334155"
+        : node.val >= 0
+          ? layer.color
+          : "#fb7185";
+      nCtx.fill();
+      nCtx.strokeStyle = "rgba(255,255,255,0.45)";
+      nCtx.lineWidth = 1;
+      nCtx.stroke();
+    });
+
+    if (layer.overflow > 0) {
+      const last = layer.coords[layer.coords.length - 1];
+      nCtx.fillStyle = "#94a3b8";
+      nCtx.font = '600 8px "JetBrains Mono", monospace';
+      nCtx.textAlign = "center";
+      nCtx.fillText(`+${layer.overflow}`, last.x, height - 3);
+    }
+  });
+
+  // Output label
+  const outNode = nodeCoords[nodeCoords.length - 1].coords[0];
+  nCtx.fillStyle = trace.prob > 0.52 ? "#fde68a" : "#94a3b8";
+  nCtx.font = '700 8.5px "JetBrains Mono", monospace';
+  nCtx.textAlign = "center";
+  nCtx.fillText(trace.prob > 0.52 ? "FLAP" : "GLIDE", outNode.x, outNode.y + 20);
+}
+
+// ============================================================
+// DUAL-SERIES EVAL AVERAGES CHART
+// ============================================================
+function drawEvalChart() {
+  syncCanvasSurface(evalChartSurface);
+  const { ctx: c, width, height } = evalChartSurface;
+  c.clearRect(0, 0, width, height);
+
+  const padLeft = 28;
+  const padRight = 10;
+  const padTop = 12;
+  const padBottom = 16;
+  const plotW = width - padLeft - padRight;
+  const plotH = height - padTop - padBottom;
+
+  // Horizontal gridlines
+  c.strokeStyle = "rgba(148, 163, 184, 0.12)";
+  c.lineWidth = 1;
+  for (let i = 0; i <= 2; i += 1) {
+    const y = Math.round(padTop + (plotH / 2) * i) + 0.5;
+    c.beginPath();
+    c.moveTo(padLeft, y);
+    c.lineTo(width - padRight, y);
+    c.stroke();
+  }
+
+  const eliteVals = trainer.evalHistory;
+  const popVals = trainer.popEvalHistory;
+
+  if (eliteVals.length === 0) {
+    c.fillStyle = "#64748b";
+    c.font = '500 10.5px "Inter", sans-serif';
+    c.textAlign = "center";
+    c.fillText("Switch to AI mode to plot eval averages", width / 2, height / 2 + 4);
     return;
   }
 
-  const maxValue = Math.max(...values, 1);
-  chartCtx.strokeStyle = "#f6d469";
-  chartCtx.lineWidth = 3;
-  chartCtx.beginPath();
-  values.forEach((value, index) => {
-    const x = values.length === 1 ? 14 : 14 + (index / (values.length - 1)) * (width - 28);
-    const y = height - 14 - (value / maxValue) * (height - 28);
-    if (index === 0) {
-      chartCtx.moveTo(x, y);
-    } else {
-      chartCtx.lineTo(x, y);
-    }
+  const maxValue = Math.max(...eliteVals, ...popVals, 1);
+
+  // Y-axis scale labels (in pipes)
+  c.fillStyle = "#8eb2c7";
+  c.font = '600 8.5px "JetBrains Mono", monospace';
+  c.textAlign = "right";
+  c.fillText(`${maxValue.toFixed(1)}p`, padLeft - 4, padTop + 3);
+  c.fillText(`${(maxValue / 2).toFixed(1)}p`, padLeft - 4, padTop + plotH / 2 + 3);
+  c.fillText("0p", padLeft - 4, padTop + plotH + 3);
+
+  // X-axis generation labels
+  const startGen = Math.max(1, trainer.generation - eliteVals.length + 1);
+  c.fillStyle = "#7da2b8";
+  c.font = '600 8px "JetBrains Mono", monospace';
+  c.textAlign = "left";
+  c.fillText(`G${startGen}`, padLeft, height - 3);
+  c.textAlign = "right";
+  c.fillText(`G${trainer.generation}`, width - padRight, height - 3);
+
+  const toPoint = (val, idx, len) => ({
+    x: len === 1 ? padLeft + plotW : padLeft + (idx / (len - 1)) * plotW,
+    y: padTop + plotH - (val / maxValue) * plotH,
   });
-  chartCtx.stroke();
-}
 
-function drawPixelRect(x, y, w, h, fill, outline) {
-  ctx.fillStyle = fill;
-  ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
-  if (outline) {
-    ctx.strokeStyle = outline;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(Math.round(x) + 1, Math.round(y) + 1, Math.round(w) - 2, Math.round(h) - 2);
+  // Population average line (cyan, subtle)
+  if (popVals.length > 0) {
+    c.save();
+    c.strokeStyle = "rgba(56, 189, 248, 0.72)";
+    c.lineWidth = 1.6;
+    c.setLineDash([3, 2.5]);
+    c.beginPath();
+    popVals.forEach((v, i) => {
+      const p = toPoint(v, i, popVals.length);
+      if (i === 0) c.moveTo(p.x, p.y);
+      else c.lineTo(p.x, p.y);
+    });
+    c.stroke();
+    c.restore();
   }
+
+  // Elite average gradient area fill
+  const elitePts = eliteVals.map((v, i) => toPoint(v, i, eliteVals.length));
+  const areaGrad = c.createLinearGradient(0, padTop, 0, padTop + plotH);
+  areaGrad.addColorStop(0, "rgba(251, 191, 36, 0.34)");
+  areaGrad.addColorStop(1, "rgba(251, 191, 36, 0.0)");
+
+  if (elitePts.length > 1) {
+    c.beginPath();
+    c.moveTo(elitePts[0].x, padTop + plotH);
+    elitePts.forEach((p) => c.lineTo(p.x, p.y));
+    c.lineTo(elitePts[elitePts.length - 1].x, padTop + plotH);
+    c.closePath();
+    c.fillStyle = areaGrad;
+    c.fill();
+  }
+
+  // Elite average curve (gold)
+  c.strokeStyle = "#fbbf24";
+  c.lineWidth = 2.2;
+  c.lineJoin = "round";
+  c.lineCap = "round";
+  c.beginPath();
+  elitePts.forEach((p, i) => {
+    if (i === 0) c.moveTo(p.x, p.y);
+    else c.lineTo(p.x, p.y);
+  });
+  c.stroke();
+
+  // Glowing latest point
+  const latest = elitePts[elitePts.length - 1];
+  c.fillStyle = "rgba(251, 191, 36, 0.3)";
+  c.beginPath();
+  c.arc(latest.x, latest.y, 6, 0, Math.PI * 2);
+  c.fill();
+  c.fillStyle = "#fef08a";
+  c.beginPath();
+  c.arc(latest.x, latest.y, 3, 0, Math.PI * 2);
+  c.fill();
 }
 
+// ============================================================
+// GAME CANVAS RENDERING (HiDPI, Fluffy Shaded Clouds, AI Vision)
+// ============================================================
 function drawBackground(world) {
-  drawPixelRect(0, 0, GAME.width, GAME.height, "#70c5ce");
+  const lvl = currentLevel();
 
-  drawCityLayer(0, 360, "#d8f0ef", "#cae6e5", 1);
-  drawCityLayer(14, 372, "#cfe9e8", "#c0dddd", 0.7);
+  // 1. Level-themed sky gradient
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, GAME.height - GAME.floorHeight);
+  skyGrad.addColorStop(0, lvl.sky[0]);
+  skyGrad.addColorStop(0.42, lvl.sky[1]);
+  skyGrad.addColorStop(0.82, lvl.sky[2]);
+  skyGrad.addColorStop(1, lvl.sky[3]);
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, GAME.width, GAME.height);
 
-  ctx.fillStyle = "#84d85d";
-  for (let x = -18; x < GAME.width + 18; x += 18) {
+  // Twinkling stars & crescent moon on Night level
+  if (lvl.isNight) {
+    ctx.save();
+    for (let i = 0; i < 24; i += 1) {
+      const sx = hashNoise(11, i) * GAME.width;
+      const sy = hashNoise(29, i) * 210 + 14;
+      const twinkle = 0.45 + 0.55 * Math.sin(appState.visualTime * 2.4 + i * 1.9);
+      ctx.fillStyle = `rgba(241, 245, 249, ${twinkle * 0.85})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, i % 4 === 0 ? 1.5 : 1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const moonGlow = ctx.createRadialGradient(236, 56, 8, 236, 56, 56);
+    moonGlow.addColorStop(0, "rgba(226, 232, 240, 0.55)");
+    moonGlow.addColorStop(1, "rgba(226, 232, 240, 0)");
+    ctx.fillStyle = moonGlow;
+    ctx.fillRect(175, 0, 120, 120);
+    ctx.fillStyle = "#f8fafc";
     ctx.beginPath();
-    ctx.arc(x, 370, 14, Math.PI, Math.PI * 2);
+    ctx.arc(236, 56, 15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = lvl.sky[0];
+    ctx.beginPath();
+    ctx.arc(242, 52, 13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  } else {
+    const sunGlow = ctx.createRadialGradient(236, 56, 6, 236, 56, 92);
+    sunGlow.addColorStop(0, lvl.sunColor);
+    sunGlow.addColorStop(0.4, "rgba(255, 246, 200, 0.16)");
+    sunGlow.addColorStop(1, "rgba(255, 246, 200, 0)");
+    ctx.fillStyle = sunGlow;
+    ctx.fillRect(130, 0, 160, 160);
+  }
+
+  // 2. Drifting multi-puff shaded clouds (2 depth layers)
+  const driftTime = appState.visualTime;
+  for (const cloud of CLOUD_LAYERS) {
+    const span = GAME.width + 130;
+    const rawX = cloud.x - driftTime * cloud.speed;
+    const wrappedX = ((((rawX + 65) % span) + span) % span) - 65;
+    drawFluffyCloud(wrappedX, cloud.y, cloud.scale, lvl.isNight ? cloud.alpha * 0.35 : cloud.alpha, cloud.variant, lvl);
+  }
+
+  // 3. Distant city skyline with subtle parallax
+  const cityOffset = (world.time * 10) % 52;
+  drawCityLayer(-cityOffset, 358, lvl.cityFar, "rgba(155, 204, 218, 0.35)", 1, lvl.isNight);
+  drawCityLayer(14 - ((world.time * 16) % 52), 372, lvl.cityNear, "rgba(138, 193, 208, 0.35)", 0.78, lvl.isNight);
+
+  // 4. Layered rolling hills / foliage
+  const hillShiftFar = (world.time * 24) % 44;
+  ctx.fillStyle = lvl.hillFar;
+  ctx.beginPath();
+  ctx.moveTo(-44, 384);
+  for (let x = -44; x < GAME.width + 64; x += 44) {
+    ctx.arc(x - hillShiftFar, 376, 26, Math.PI, 0);
+  }
+  ctx.lineTo(GAME.width + 44, 404);
+  ctx.lineTo(-44, 404);
+  ctx.closePath();
+  ctx.fill();
+
+  const hillShiftNear = (world.time * 38) % 28;
+  ctx.fillStyle = lvl.hillNear;
+  ctx.beginPath();
+  ctx.moveTo(-28, 392);
+  for (let x = -28; x < GAME.width + 40; x += 28) {
+    ctx.arc(x - hillShiftNear, 388, 17, Math.PI, 0);
+  }
+  ctx.lineTo(GAME.width + 40, 408);
+  ctx.lineTo(-28, 408);
+  ctx.closePath();
+  ctx.fill();
+
+  // 5. Crisp ground track
+  const floorY = GAME.height - GAME.floorHeight;
+  const sandGrad = ctx.createLinearGradient(0, floorY + 14, 0, GAME.height);
+  sandGrad.addColorStop(0, lvl.isNight ? "#6b6548" : "#e5db9c");
+  sandGrad.addColorStop(1, lvl.isNight ? "#4f4a34" : "#cdb96e");
+  ctx.fillStyle = sandGrad;
+  ctx.fillRect(0, floorY + 14, GAME.width, GAME.floorHeight - 14);
+
+  // Grass top strip
+  ctx.fillStyle = lvl.isNight ? "#2e7d32" : "#6cc83b";
+  ctx.fillRect(0, floorY, GAME.width, 15);
+  ctx.fillStyle = lvl.isNight ? "#1b5e20" : "#4fa425";
+  ctx.fillRect(0, floorY + 13, GAME.width, 2.5);
+  ctx.fillStyle = lvl.isNight ? "#4caf50" : "#9be964";
+  ctx.fillRect(0, floorY, GAME.width, 2.5);
+
+  // Diagonal chevron grass stripes
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, floorY + 2, GAME.width, 11);
+  ctx.clip();
+  ctx.fillStyle = lvl.isNight ? "#388e3c" : "#84db4f";
+  const stripeOffset = (world.time * lvl.scrollSpeed) % 24;
+  for (let x = -24; x < GAME.width + 32; x += 24) {
+    const sx = x - stripeOffset;
+    ctx.beginPath();
+    ctx.moveTo(sx, floorY + 13);
+    ctx.lineTo(sx + 8, floorY + 2);
+    ctx.lineTo(sx + 18, floorY + 2);
+    ctx.lineTo(sx + 10, floorY + 13);
+    ctx.closePath();
     ctx.fill();
   }
-  ctx.fillRect(0, 370, GAME.width, 22);
+  ctx.restore();
 
-  ctx.fillStyle = "#ded895";
-  ctx.fillRect(0, GAME.height - GAME.floorHeight + 12, GAME.width, GAME.floorHeight);
-  ctx.fillStyle = "#8fd35f";
-  ctx.fillRect(0, GAME.height - GAME.floorHeight, GAME.width, 16);
-  ctx.fillStyle = "#73bf2c";
-  for (let x = 0; x < GAME.width + 24; x += 24) {
-    ctx.fillRect(x - ((world.time * 118) % 24), GAME.height - GAME.floorHeight, 14, 16);
-  }
-  ctx.fillStyle = "#c8b868";
-  for (let x = 0; x < GAME.width + 24; x += 24) {
-    ctx.fillRect(x - ((world.time * 58) % 24), GAME.height - 28, 2, 28);
-  }
-
-  ctx.fillStyle = "#f3f7de";
-  for (const cloud of CLOUDS) {
-    drawCloud(cloud.x, cloud.y, cloud.w, cloud.h);
+  // Subtle sand grain lines
+  ctx.fillStyle = lvl.isNight ? "rgba(255, 255, 255, 0.08)" : "rgba(166, 144, 72, 0.32)";
+  const sandOffset = (world.time * 58) % 28;
+  for (let x = -28; x < GAME.width + 28; x += 28) {
+    ctx.fillRect(x - sandOffset, floorY + 24, 12, 2);
+    ctx.fillRect(x - sandOffset + 14, floorY + 46, 8, 2);
   }
 }
 
-function drawCityLayer(offsetX, baseY, bodyColor, detailColor, scale) {
+function drawFluffyCloud(cx, cy, scale, alpha, variantIndex, lvl) {
+  const puffs = CLOUD_PUFF_VARIANTS[variantIndex % CLOUD_PUFF_VARIANTS.length];
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(scale, scale);
+  ctx.globalAlpha = alpha;
+
+  ctx.fillStyle = lvl.cloudShade;
+  ctx.beginPath();
+  for (const p of puffs) {
+    ctx.moveTo(p.dx + p.r, p.dy + 3.2);
+    ctx.arc(p.dx, p.dy + 3.2, p.r, 0, Math.PI * 2);
+  }
+  ctx.fill();
+
+  const bodyGrad = ctx.createLinearGradient(0, -24, 0, 20);
+  bodyGrad.addColorStop(0, lvl.isNight ? "#94a3b8" : "#ffffff");
+  bodyGrad.addColorStop(0.68, lvl.isNight ? "#64748b" : "#f7fcff");
+  bodyGrad.addColorStop(1, lvl.cloudShade);
+  ctx.fillStyle = bodyGrad;
+  ctx.beginPath();
+  for (const p of puffs) {
+    ctx.moveTo(p.dx + p.r, p.dy);
+    ctx.arc(p.dx, p.dy, p.r, 0, Math.PI * 2);
+  }
+  ctx.fill();
+
+  ctx.fillStyle = lvl.isNight ? "rgba(226, 232, 240, 0.25)" : "rgba(255, 255, 255, 0.75)";
+  for (let i = 1; i < Math.min(4, puffs.length); i += 1) {
+    const p = puffs[i];
+    ctx.beginPath();
+    ctx.arc(p.dx - p.r * 0.14, p.dy - p.r * 0.22, p.r * 0.56, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+function drawCityLayer(offsetX, baseY, bodyColor, detailColor, scale, isNight = false) {
   const blocks = [
-    [0, 18, 5],
-    [8, 30, 7],
-    [19, 20, 6],
-    [29, 26, 6],
+    [0, 18, 6],
+    [9, 32, 8],
+    [20, 21, 6],
+    [29, 28, 7],
     [39, 16, 5],
-    [47, 34, 7],
+    [47, 36, 8],
     [58, 22, 6],
-    [68, 28, 6],
+    [68, 29, 7],
   ];
 
   ctx.strokeStyle = detailColor;
-  ctx.lineWidth = 1;
+  ctx.lineWidth = 0.8;
 
-  for (let cluster = -1; cluster < 7; cluster += 1) {
+  for (let cluster = -1; cluster < 8; cluster += 1) {
     const clusterX = offsetX + cluster * 52;
     for (const [x, h, w] of blocks) {
-      const left = Math.round(clusterX + x * scale);
-      const height = Math.round(h * scale);
-      const width = Math.max(4, Math.round(w * scale));
+      const left = clusterX + x * scale;
+      const height = h * scale;
+      const width = Math.max(4, w * scale);
       const top = baseY - height;
 
       ctx.fillStyle = bodyColor;
       ctx.fillRect(left, top, width, height);
       if (width > 4) {
-        ctx.fillRect(left + 1, top - 3, width - 2, 3);
+        ctx.fillRect(left + 1.2, top - 2.5, width - 2.4, 2.5);
       }
-      ctx.strokeRect(left + 1.5, top + 4.5, width - 3, Math.max(2, height - 8));
+      ctx.strokeRect(left + 0.5, top + 0.5, width - 1, Math.max(2, height - 1));
 
-      // Scatter small lit windows for a city-at-dusk silhouette
-      if (width >= 5 && height >= 10) {
-        ctx.fillStyle = "rgba(255,255,255,0.2)";
-        for (let wy = top + 5; wy < top + height - 3; wy += 6) {
-          for (let wx = left + 2; wx < left + width - 2; wx += 4) {
-            if (Math.abs(Math.sin(wx * 7.3 + wy * 13.7)) > 0.5) {
-              ctx.fillRect(wx, wy, 2, 2);
+      if (width >= 5 && height >= 12) {
+        ctx.fillStyle = isNight ? "rgba(253, 224, 71, 0.72)" : "rgba(255,255,255,0.38)";
+        for (let wy = top + 4; wy < top + height - 4; wy += 5) {
+          for (let wx = left + 2; wx < left + width - 2; wx += 3.5) {
+            if (Math.abs(Math.sin(wx * 7.3 + wy * 13.7)) > 0.45) {
+              ctx.fillRect(wx, wy, 1.6, 2);
             }
           }
         }
       }
     }
   }
-}
-
-function drawCloud(x, y, w, h) {
-  ctx.save();
-  // Three overlapping circles form a classic puffy cloud silhouette
-  const r = h * 0.55;
-  ctx.beginPath();
-  ctx.arc(x + w * 0.27, y + h * 0.58, r * 0.72, 0, Math.PI * 2); // left bump
-  ctx.arc(x + w * 0.52, y + h * 0.28, r * 0.9, 0, Math.PI * 2);  // center top (tallest)
-  ctx.arc(x + w * 0.76, y + h * 0.58, r * 0.72, 0, Math.PI * 2); // right bump
-  ctx.fill();
-  // Flat rectangular base fills the gaps between circles
-  ctx.fillRect(x + w * 0.08, y + h * 0.52, w * 0.84, h * 0.5);
-  // Subtle white highlight on the top puff for a slight 3-D look
-  ctx.fillStyle = "rgba(255,255,255,0.42)";
-  ctx.beginPath();
-  ctx.arc(x + w * 0.5, y + h * 0.18, r * 0.36, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
 }
 
 function drawPipes(world) {
@@ -986,149 +1629,452 @@ function drawPipes(world) {
 }
 
 function drawPipe(x, y, height, top) {
-  drawPixelRect(x, y, GAME.pipeWidth, height, "#73bf2c", "#4f7d1e");
-  ctx.fillStyle = "#9de65b";
-  ctx.fillRect(x + 4, y + 4, 6, Math.max(0, height - 8));
-  ctx.fillRect(x + GAME.pipeWidth - 10, y + 4, 4, Math.max(0, height - 8));
-  const lipY = top ? y + height - 24 : y;
-  drawPixelRect(x - 2, lipY, GAME.pipeWidth + 4, 24, "#73bf2c", "#4f7d1e");
-  ctx.fillStyle = "#9de65b";
-  ctx.fillRect(x + 4, lipY + 4, 8, 16);
+  if (height <= 0) {
+    return;
+  }
+
+  // Cylindrical 3D green gradient
+  const grad = ctx.createLinearGradient(x, 0, x + GAME.pipeWidth, 0);
+  grad.addColorStop(0, "#4c8f1f");
+  grad.addColorStop(0.16, "#7fd439");
+  grad.addColorStop(0.32, "#a9ef68");
+  grad.addColorStop(0.55, "#6ec02c");
+  grad.addColorStop(0.85, "#4d8e1f");
+  grad.addColorStop(1, "#376915");
+
+  ctx.fillStyle = grad;
+  ctx.fillRect(x, y, GAME.pipeWidth, height);
+
+  ctx.strokeStyle = "#2b5211";
+  ctx.lineWidth = 1.6;
+  ctx.strokeRect(x + 0.8, y + 0.8, GAME.pipeWidth - 1.6, height - 1.6);
+
+  // Pipe lip
+  const lipH = 22;
+  const lipY = top ? y + height - lipH : y;
+  const lipX = x - 3;
+  const lipW = GAME.pipeWidth + 6;
+
+  const lipGrad = ctx.createLinearGradient(lipX, 0, lipX + lipW, 0);
+  lipGrad.addColorStop(0, "#4c8f1f");
+  lipGrad.addColorStop(0.18, "#8de144");
+  lipGrad.addColorStop(0.34, "#bcf780");
+  lipGrad.addColorStop(0.58, "#72c52e");
+  lipGrad.addColorStop(0.86, "#4d8e1f");
+  lipGrad.addColorStop(1, "#356613");
+
+  ctx.fillStyle = lipGrad;
+  roundRectPath(ctx, lipX, lipY, lipW, lipH, 3);
+  ctx.fill();
+  ctx.strokeStyle = "#2b5211";
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+
+  // Subtle lip underside shadow
+  ctx.fillStyle = "rgba(0, 0, 0, 0.14)";
+  if (top) {
+    ctx.fillRect(x + 1, lipY - 3, GAME.pipeWidth - 2, 3);
+  } else {
+    ctx.fillRect(x + 1, lipY + lipH, GAME.pipeWidth - 2, 3);
+  }
+}
+
+function drawAiVisionOverlay(world) {
+  if (appState.mode !== "ai" || !appState.showVision || world.phase !== "running") {
+    return;
+  }
+  const nextPipe = world.getNextPipe();
+  if (!nextPipe) {
+    return;
+  }
+
+  const gapCenterY = nextPipe.gapY + nextPipe.gap * 0.5;
+  const targetX = nextPipe.x + GAME.pipeWidth * 0.5;
+  const birdX = world.bird.x;
+  const birdY = world.bird.y;
+  const prob = trainer.actionConfidence ?? 0;
+
+  ctx.save();
+
+  // Highlight gap target zone
+  ctx.fillStyle = "rgba(56, 189, 248, 0.08)";
+  ctx.fillRect(nextPipe.x, nextPipe.gapY, GAME.pipeWidth, nextPipe.gap);
+
+  // Dashed sightline to gap center
+  ctx.setLineDash([4, 4]);
+  ctx.strokeStyle = prob > 0.52 ? "rgba(251, 191, 36, 0.85)" : "rgba(56, 189, 248, 0.72)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(birdX + 12, birdY);
+  ctx.lineTo(targetX, gapCenterY);
+  ctx.stroke();
+
+  // Top & bottom clearance lines
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(birdX + 10, birdY);
+  ctx.lineTo(nextPipe.x, nextPipe.gapY);
+  ctx.moveTo(birdX + 10, birdY);
+  ctx.lineTo(nextPipe.x, nextPipe.gapY + nextPipe.gap);
+  ctx.stroke();
+
+  ctx.setLineDash([]);
+
+  // Gap center reticle
+  ctx.strokeStyle = "#38bdf8";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(targetX, gapCenterY, 5, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = "#e0f2fe";
+  ctx.beginPath();
+  ctx.arc(targetX, gapCenterY, 2, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function drawBirdTrail() {
+  if (appState.trail.length === 0) {
+    return;
+  }
+  ctx.save();
+  for (const p of appState.trail) {
+    const t = clamp(p.life / p.maxLife, 0, 1);
+    ctx.globalAlpha = t * p.alpha;
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r * (0.4 + 0.6 * t), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function updateBirdTrail(world) {
+  const dt = GAME.fixedDt;
+  for (let i = appState.trail.length - 1; i >= 0; i -= 1) {
+    const p = appState.trail[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.life -= dt;
+    if (p.life <= 0) {
+      appState.trail.splice(i, 1);
+    }
+  }
+
+  if (world.phase !== "running" || (appState.mode === "ai" && appState.aiPaused)) {
+    return;
+  }
+
+  const isAi = appState.mode === "ai";
+  const skin = BIRD_SKINS[appState.birdSkin] ?? BIRD_SKINS.sunny;
+  // Emit sleek slipstream particles behind the bird
+  if (Math.random() < (isAi ? 0.65 : 0.35)) {
+    appState.trail.push({
+      x: world.bird.x - 14 + (Math.random() - 0.5) * 4,
+      y: world.bird.y + 2 + (Math.random() - 0.5) * 6,
+      vx: -currentLevel().scrollSpeed * 0.72 - Math.random() * 20,
+      vy: (Math.random() - 0.5) * 18,
+      r: isAi ? 2.4 + Math.random() * 1.8 : 2.2 + Math.random() * 1.6,
+      life: isAi ? 0.34 : 0.26,
+      maxLife: isAi ? 0.34 : 0.26,
+      alpha: isAi ? 0.62 : 0.45,
+      color: isAi ? (Math.random() < 0.5 ? "#34d399" : "#38bdf8") : skin.trail,
+    });
+  }
+  if (appState.trail.length > 42) {
+    appState.trail.splice(0, appState.trail.length - 42);
+  }
 }
 
 function drawBird(world) {
-  const { x, y, angle, wingFrame } = world.bird;
+  const { x, y, angle } = world.bird;
+  const isAi = appState.mode === "ai";
+  const isDead = world.phase === "dead";
+  const skin = BIRD_SKINS[appState.birdSkin] ?? BIRD_SKINS.sunny;
+
+  drawBirdTrail();
+
   ctx.save();
-  ctx.translate(Math.round(x), Math.round(y));
-  ctx.rotate(angle);
+  ctx.translate(x, y);
 
-  const wingOffsets = [
-    [
-      [-10, 0, 8, 4],
-      [-6, 4, 10, 4],
-    ],
-    [
-      [-10, 4, 8, 4],
-      [-6, 8, 10, 4],
-    ],
-    [
-      [-8, -4, 8, 4],
-      [-4, 0, 10, 4],
-    ],
-  ];
-
-  ctx.fillStyle = "#d35400";
-  ctx.fillRect(-15, -2, 22, 12);
-  ctx.fillStyle = "#f1c40f";
-  ctx.fillRect(-15, -8, 24, 14);
-  ctx.fillRect(-11, 6, 18, 4);
-
-  ctx.fillStyle = "#f39c12";
-  for (const part of wingOffsets[wingFrame]) {
-    ctx.fillRect(part[0], part[1], part[2], part[3]);
+  // Soft, friendly glow aura in AI mode or Neon skin
+  if ((isAi || appState.birdSkin === "neon") && !isDead) {
+    const glow = ctx.createRadialGradient(0, 0, 5, 0, 0, 24);
+    glow.addColorStop(0, "rgba(56, 189, 248, 0.28)");
+    glow.addColorStop(0.6, "rgba(52, 211, 153, 0.12)");
+    glow.addColorStop(1, "rgba(52, 211, 153, 0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, 24, 0, Math.PI * 2);
+    ctx.fill();
   }
 
+  ctx.rotate(angle);
+
+  // 1. Cute tiny rounded tail
+  ctx.fillStyle = skin.tail;
+  ctx.strokeStyle = skin.outline;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(-12, -1);
+  ctx.quadraticCurveTo(-19, -4, -18, 1);
+  ctx.quadraticCurveTo(-19, 5, -12, 4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // 2. Cute soft little top feather curl
+  ctx.fillStyle = skin.tuft;
+  ctx.strokeStyle = skin.outline;
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(-2, -10.5);
+  ctx.quadraticCurveTo(-5.5, -15.5, -1, -14.5);
+  ctx.quadraticCurveTo(2.5, -14, 3, -10.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // 3. Plump, sunny rounded body
+  const bodyGrad = ctx.createRadialGradient(-3, -5, 2, 0, 2, 17);
+  bodyGrad.addColorStop(0, skin.body[0]);
+  bodyGrad.addColorStop(0.5, skin.body[1]);
+  bodyGrad.addColorStop(0.88, skin.body[2]);
+  bodyGrad.addColorStop(1, skin.body[3]);
+
+  ctx.fillStyle = bodyGrad;
+  ctx.strokeStyle = skin.outline;
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 15.5, 12, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Soft cream belly & sunny highlight clipped inside body
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 14.5, 11, 0, 0, Math.PI * 2);
+  ctx.clip();
+
+  ctx.fillStyle = skin.belly;
+  ctx.beginPath();
+  ctx.ellipse(2, 8.2, 11, 5.6, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "rgba(255, 255, 255, 0.45)";
+  ctx.beginPath();
+  ctx.ellipse(-2, -6.5, 8.5, 3, -0.1, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // 4. Cute smooth-flapping feathered wing
+  const continuousFlap = isDead ? 0.12 : Math.sin(world.bird.wingTimer * 22) * 0.52;
+  const wingOffsetY = isDead ? 1.5 : 1.5 + Math.sin(world.bird.wingTimer * 22) * 2.4;
+  ctx.save();
+  ctx.translate(-4.2, wingOffsetY);
+  ctx.rotate(continuousFlap);
+
+  const wingGrad = ctx.createLinearGradient(0, -5, 0, 6);
+  wingGrad.addColorStop(0, skin.wing[0]);
+  wingGrad.addColorStop(0.75, skin.wing[1]);
+  wingGrad.addColorStop(1, skin.wing[2]);
+
+  ctx.fillStyle = wingGrad;
+  ctx.strokeStyle = skin.wingOutline;
+  ctx.lineWidth = 1.45;
+  ctx.beginPath();
+  ctx.moveTo(6.5, -2);
+  ctx.quadraticCurveTo(1.5, -6, -5, -4);
+  ctx.quadraticCurveTo(-9.5, -1.8, -8.5, 1.5);
+  ctx.quadraticCurveTo(-6.2, 4.5, -1.5, 4.6);
+  ctx.quadraticCurveTo(4, 4.8, 7, 1.6);
+  ctx.quadraticCurveTo(8, -0.4, 6.5, -2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+
+  // 5. Big cute friendly eye (or dizzy X eye when crashed!)
   ctx.fillStyle = "#ffffff";
-  ctx.fillRect(3, -8, 8, 8);
-  ctx.fillStyle = "#2c3e50";
-  ctx.fillRect(7, -5, 3, 3);
-  ctx.fillStyle = "#e74c3c";
-  ctx.fillRect(10, -1, 10, 4);
-  ctx.fillRect(12, 3, 6, 2);
+  ctx.strokeStyle = skin.outline;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(6.2, -3.2, 5.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  if (isDead) {
+    ctx.strokeStyle = "#1e293b";
+    ctx.lineWidth = 1.7;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(4.5, -5);
+    ctx.lineTo(8.2, -1.3);
+    ctx.moveTo(8.2, -5);
+    ctx.lineTo(4.5, -1.3);
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = "#0f172a";
+    ctx.beginPath();
+    ctx.arc(7.8, -3.2, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(8.6, -4.3, 1.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(6.8, -2.2, 0.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Cute rosy cheek blush
+  ctx.fillStyle = skin.blush;
+  ctx.beginPath();
+  ctx.ellipse(4.8, 2.6, 3.2, 1.9, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 6. Cute rounded beak
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = skin.outline;
+  ctx.lineWidth = 1.5;
+
+  ctx.fillStyle = skin.beakTop;
+  ctx.beginPath();
+  ctx.moveTo(11, -1.4);
+  ctx.quadraticCurveTo(18.5, -1.4, 20.5, 1.4);
+  ctx.quadraticCurveTo(17.5, 3.4, 11, 3.1);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "rgba(255, 255, 255, 0.4)";
+  ctx.beginPath();
+  ctx.ellipse(15, 0.1, 2.6, 0.75, 0.12, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = skin.beakBot;
+  ctx.beginPath();
+  ctx.moveTo(11.2, 3.1);
+  ctx.quadraticCurveTo(16.5, 3.2, 18.5, 4.4);
+  ctx.quadraticCurveTo(15.2, 6.4, 11.2, 5.8);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
 
   ctx.restore();
+}
+
+function roundRectPath(context, x, y, w, h, r) {
+  context.beginPath();
+  context.moveTo(x + r, y);
+  context.lineTo(x + w - r, y);
+  context.quadraticCurveTo(x + w, y, x + w, y + r);
+  context.lineTo(x + w, y + h - r);
+  context.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  context.lineTo(x + r, y + h);
+  context.quadraticCurveTo(x, y + h, x, y + h - r);
+  context.lineTo(x, y + r);
+  context.quadraticCurveTo(x, y, x + r, y);
+  context.closePath();
 }
 
 function drawScore(world) {
   ctx.save();
   ctx.textAlign = "center";
-  ctx.fillStyle = "#ffffff";
-  ctx.strokeStyle = "#5b3a17";
-  ctx.lineWidth = 4;
-  ctx.font = '24px "Press Start 2P", monospace';
+  ctx.font = '700 32px "Space Grotesk", sans-serif';
   const value = String(world.score);
-  ctx.strokeText(value, GAME.width / 2, 52);
-  ctx.fillText(value, GAME.width / 2, 52);
+
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = "rgba(15, 23, 42, 0.65)";
+  ctx.lineJoin = "round";
+  ctx.strokeText(value, GAME.width / 2, 54);
+
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(value, GAME.width / 2, 54);
   ctx.restore();
 }
 
 function drawBanner(title, subtitle, y) {
   ctx.save();
   ctx.textAlign = "center";
-  ctx.fillStyle = "#f8e76a";
-  ctx.strokeStyle = "#6a3d0d";
-  ctx.lineWidth = 6;
-  ctx.font = '22px "Press Start 2P", monospace';
-  ctx.strokeText(title, GAME.width / 2, y);
-  ctx.fillText(title, GAME.width / 2, y);
-  ctx.fillStyle = "#ffffff";
-  ctx.strokeStyle = "#000000";
-  ctx.lineWidth = 4;
-  ctx.font = '10px "Press Start 2P", monospace';
-  ctx.strokeText(subtitle, GAME.width / 2, y + 32);
-  ctx.fillText(subtitle, GAME.width / 2, y + 32);
+
+  // Subtle frosted backing pill
+  roundRectPath(ctx, 44, y - 34, GAME.width - 88, 70, 16);
+  ctx.fillStyle = "rgba(9, 14, 25, 0.56)";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.18)";
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  ctx.font = '700 22px "Space Grotesk", sans-serif';
+  ctx.fillStyle = "#fef08a";
+  ctx.fillText(title, GAME.width / 2, y - 4);
+
+  ctx.font = '600 10.5px "Inter", sans-serif';
+  ctx.fillStyle = "#e2e8f0";
+  ctx.fillText(subtitle, GAME.width / 2, y + 20);
   ctx.restore();
 }
 
 function drawModeSpecificOverlay(world) {
   if (appState.mode === "player") {
     if (world.phase === "ready") {
-      drawBanner("GET READY", "PRESS SPACE", 154);
-      drawHintSprite();
+      drawBanner("GET READY", "Press Space, click, or tap to flap", 162);
     } else if (world.phase === "dead") {
-      drawBanner("GAME OVER", "PRESS TO RETRY", 154);
+      drawBanner("GAME OVER", "Press Space or click to retry", 156);
       drawGameOverCard(world);
     }
     return;
   }
 
   if (appState.aiPaused) {
-    drawBanner("PAUSED", "CLICK TO RESUME", 154);
+    drawBanner("TRAINING PAUSED", "Click canvas to resume evolution", 162);
   }
-
-  ctx.save();
-  ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
-  ctx.fillRect(8, 8, 140, 50);
-  ctx.fillStyle = "#ffffff";
-  ctx.font = '8px "Press Start 2P", monospace';
-  ctx.fillText(`GEN ${trainer.generation}`, 16, 26);
-  ctx.fillText(`P ${trainer.bestNetwork.params}`, 16, 40);
-  ctx.fillText(`ACT ${trainer.actionConfidence.toFixed(2)}`, 16, 54);
-  ctx.restore();
-}
-
-function drawHintSprite() {
-  ctx.save();
-  ctx.translate(GAME.width / 2, 276);
-  ctx.textAlign = "center";
-  ctx.fillStyle = "#e74c3c";
-  ctx.fillRect(-17, 16, 34, 14);
-  ctx.font = '8px "Press Start 2P", monospace';
-  ctx.fillStyle = "#ffffff";
-  ctx.fillText("TAP", 0, 27);
-  ctx.restore();
 }
 
 function drawGameOverCard(world) {
   ctx.save();
-  ctx.fillStyle = "#ded895";
-  ctx.fillRect(72, 228, 144, 88);
-  ctx.strokeStyle = "#7d6a2b";
-  ctx.lineWidth = 4;
-  ctx.strokeRect(72, 228, 144, 88);
-  ctx.fillStyle = "#5b3a17";
-  ctx.font = '9px "Press Start 2P", monospace';
-  ctx.fillText(`SCORE ${world.score}`, 96, 260);
-  ctx.fillText(`BEST ${appState.playerBestScore}`, 96, 286);
+  roundRectPath(ctx, 64, 228, 160, 86, 16);
+  ctx.fillStyle = "rgba(9, 14, 25, 0.78)";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(251, 191, 36, 0.38)";
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+
+  ctx.textAlign = "left";
+  ctx.font = '600 10px "Inter", sans-serif';
+  ctx.fillStyle = "#94a3b8";
+  ctx.fillText("RUN SCORE", 84, 258);
+  ctx.fillText("BEST SCORE", 84, 288);
+
+  ctx.textAlign = "right";
+  ctx.font = '700 16px "JetBrains Mono", monospace';
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(String(world.score), 204, 260);
+  ctx.fillStyle = "#fbbf24";
+  ctx.fillText(String(appState.playerBestScore), 204, 290);
   ctx.restore();
 }
 
 function render(world) {
+  ctx.save();
+  ctx.setTransform(RENDER_SCALE, 0, 0, RENDER_SCALE, 0, 0);
   drawBackground(world);
   drawPipes(world);
+  drawAiVisionOverlay(world);
   drawBird(world);
   drawScore(world);
   drawModeSpecificOverlay(world);
+
+  // Brief impact flash on collision like classic Flappy Bird
+  if (world.hitFlash > 0) {
+    ctx.fillStyle = `rgba(255, 255, 255, ${(world.hitFlash / 0.22) * 0.55})`;
+    ctx.fillRect(0, 0, GAME.width, GAME.height);
+  }
+  ctx.restore();
 }
 
 function syncUi() {
@@ -1137,7 +2083,29 @@ function syncUi() {
   appState.playerBestScore = Math.max(appState.playerBestScore, playerWorld.score);
   appState.generation = trainer.generation;
   appState.reward = appState.mode === "ai" ? trainer.demoReward ?? 0 : world.reward;
-  appState.entropy = Math.abs((trainer.actionConfidence ?? 0.5) - 0.5) * 2;
+  appState.entropy = Math.abs((trainer.previewFlap ?? 0.5) - 0.5) * 2;
+
+  // Live header status indicator
+  const isAiRunning = appState.mode === "ai" && !appState.aiPaused;
+  ui.liveDot.classList.toggle("is-live", isAiRunning);
+  ui.liveDot.classList.toggle("is-paused", appState.mode === "ai" && appState.aiPaused);
+  ui.statusEyebrow.textContent = isAiRunning
+    ? `Evolving · Gen ${trainer.generation}`
+    : appState.mode === "ai"
+      ? "Training paused"
+      : "Real-time agent training";
+
+  ui.telemetryStatusPill.textContent = isAiRunning
+    ? "Live"
+    : appState.mode === "ai"
+      ? "Paused"
+      : "Standby";
+  ui.telemetryStatusPill.classList.toggle("is-live", isAiRunning);
+  ui.telemetrySubtitle.textContent = isAiRunning
+    ? `${trainer.simStepsPerFrame * 60} sim ticks/s · ${trainer.populationSize} parallel birds`
+    : appState.mode === "ai"
+      ? "Click game canvas to resume"
+      : 'Click "Watch AI Learn" to evolve';
 
   ui.parameterLabel.textContent = `${trainer.bestNetwork.params} params`;
   ui.networkShape.textContent = trainer.bestNetwork.label;
@@ -1148,31 +2116,107 @@ function syncUi() {
   ui.aiBestScore.textContent = String(trainer.bestScore);
   ui.reward.textContent = appState.reward.toFixed(2);
   ui.entropy.textContent = appState.entropy.toFixed(2);
-  ui.learningRate.textContent = `${trainer.populationSize} agents`;
-  ui.soundToggle.textContent = sound.muted ? "Sound Off" : "Sound On";
-  ui.soundToggle.setAttribute("aria-pressed", String(!sound.muted));
+  ui.learningRate.textContent = `${trainer.aliveCount}/${trainer.populationSize}`;
 
+  // Sound button
+  ui.soundToggle.setAttribute("aria-pressed", String(!sound.muted));
+  ui.soundLabel.textContent = sound.muted ? "Off" : "On";
+  ui.soundIconOn.hidden = sound.muted;
+  ui.soundIconOff.hidden = !sound.muted;
+
+  // Telemetry metrics
   ui.telemetryMode.textContent =
-    appState.mode === "ai" ? (appState.aiPaused ? "Paused" : "Live training") : "Player preview";
+    appState.mode === "ai" ? (appState.aiPaused ? "Paused" : "Live evolution") : "Player mode";
   ui.telemetryModel.textContent = `${trainer.bestNetwork.params} params`;
   ui.telemetryGeneration.textContent = String(trainer.generation);
   ui.telemetryRuns.textContent = String(trainer.totalRuns);
   ui.telemetryEvalAvg.textContent = trainer.evalAverage.toFixed(2);
+  ui.telemetryPopAvg.textContent = trainer.popEvalAverage.toFixed(2);
   ui.telemetryBestAvg.textContent = trainer.bestEvalAverage.toFixed(2);
   ui.telemetryLastScore.textContent = String(trainer.lastScore);
   ui.telemetryBestScore.textContent = String(trainer.bestScore);
   ui.telemetryWarmStart.textContent = `${Math.round(trainer.warmStartRatio * 100)}%`;
-  ui.telemetryPreviewFlap.textContent = `${Math.round(trainer.previewFlap * 100)}%`;
-  ui.telemetryEvalCaption.textContent = `Last ${Math.max(trainer.evalHistory.length, 1)} generations`;
+  ui.telemetrySigma.textContent = trainer.mutationScale.toFixed(2);
+
+  // Eval trend delta vs previous generation
+  const hist = trainer.evalHistory;
+  if (hist.length >= 2) {
+    const delta = hist[hist.length - 1] - hist[hist.length - 2];
+    const sign = delta > 0 ? "+" : "";
+    ui.telemetryEvalDelta.textContent = `${sign}${delta.toFixed(2)} Δ`;
+    ui.telemetryEvalDelta.classList.toggle("is-up", delta > 0);
+    ui.telemetryEvalDelta.classList.toggle("is-down", delta < 0);
+  } else {
+    ui.telemetryEvalDelta.textContent = "top 6";
+    ui.telemetryEvalDelta.classList.remove("is-up", "is-down");
+  }
+
+  // Flap probability meter
+  const flapPct = Math.round(clamp(trainer.previewFlap, 0, 1) * 100);
+  ui.telemetryPreviewFlap.textContent = `${flapPct}%`;
+  ui.flapMeterFill.style.width = `${flapPct}%`;
+
+  ui.telemetryEvalCaption.textContent =
+    hist.length > 0 ? `Last ${hist.length} gen${hist.length === 1 ? "" : "s"}` : "Waiting…";
+  ui.netVisCaption.textContent = trainer.bestNetwork.label;
+
+  // Clean top HUD bar (never covers gameplay!)
+  const lvl = currentLevel();
+  ui.hudDot.classList.toggle("is-live", isAiRunning);
+  ui.hudGen.textContent = `${lvl.code} ${lvl.name.toUpperCase()} · GEN ${trainer.generation}`;
+  ui.hudParams.textContent = `${trainer.bestNetwork.params}P`;
+  ui.hudAlive.textContent = `${trainer.aliveCount}/${trainer.populationSize}`;
+  ui.hudActionBadge.textContent = flapPct > 52 ? `FLAP ${flapPct}%` : `GLIDE ${flapPct}%`;
+  ui.hudActionBadge.classList.toggle("is-flap", flapPct > 52);
+
+  updateNarrator(world, flapPct, isAiRunning);
+
+  if (!ui.modal.hidden && activeTopic === "brain") {
+    updateLiveBrainModalNumbers();
+  }
+
+  drawNeuralNetVisualizer();
   drawEvalChart();
 }
 
+function updateNarrator(world, flapPct, isAiRunning) {
+  if (appState.mode === "player") {
+    if (world.phase === "ready") {
+      ui.narratorText.textContent =
+        'Player mode: press Space to fly, or switch to "Watch AI Learn" to watch 36 neural networks evolve.';
+    } else if (world.phase === "dead") {
+      ui.narratorText.textContent = `You cleared ${world.score} pipe${world.score === 1 ? "" : "s"}. Notice how the AI brain on the right still predicts what it would do!`;
+    } else {
+      ui.narratorText.textContent = `Live AI shadow: watching your flight — its ${trainer.bestNetwork.params}-param brain currently suggests ${flapPct > 52 ? "FLAP" : "GLIDE"} (${flapPct}%).`;
+    }
+    return;
+  }
+
+  if (appState.aiPaused) {
+    ui.narratorText.textContent = `Training paused at Gen ${trainer.generation}. Click any card or metric to inspect the AI's math, or click the canvas to resume.`;
+    return;
+  }
+
+  const nextPipe = world.getNextPipe();
+  if (!nextPipe) {
+    return;
+  }
+  const gapCenter = nextPipe.gapY + nextPipe.gap * 0.5;
+  const dy = Math.round(world.bird.y - gapCenter);
+  const dx = Math.max(0, Math.round(nextPipe.x - world.bird.x));
+  const posWord = dy > 8 ? `${dy}px below` : dy < -8 ? `${Math.abs(dy)}px above` : "aligned with";
+  const decision = flapPct > 52 ? `FLAPPING (${flapPct}%)` : `gliding (${flapPct}%)`;
+  ui.narratorText.textContent = `Gen ${trainer.generation} (${trainer.aliveCount}/36 flying): Best bird is ${dx}px from pipe, ${posWord} gap center → ${decision}.`;
+}
+
 function updateFrame() {
+  appState.visualTime += GAME.fixedDt;
   if (appState.mode === "ai") {
     updateAi();
   } else {
     updatePlayer();
   }
+  updateBirdTrail(activeWorld());
 }
 
 function frame(now) {
@@ -1190,6 +2234,9 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+// ============================================================
+// EVENT LISTENERS
+// ============================================================
 ui.playerModeButton.addEventListener("click", () => {
   setMode("player");
 });
@@ -1205,13 +2252,333 @@ ui.soundToggle.addEventListener("click", () => {
   syncUi();
 });
 
+ui.visionToggle.addEventListener("click", () => {
+  appState.showVision = !appState.showVision;
+  ui.visionToggle.classList.toggle("is-on", appState.showVision);
+  ui.visionToggle.setAttribute("aria-pressed", String(appState.showVision));
+});
+
+ui.speedToggle.addEventListener("click", () => {
+  appState.speedIndex = (appState.speedIndex + 1) % SPEED_PRESETS.length;
+  const preset = SPEED_PRESETS[appState.speedIndex];
+  trainer.simStepsPerFrame = preset.steps;
+  ui.speedToggle.textContent = preset.label;
+  ui.speedToggle.classList.toggle("is-on", appState.speedIndex > 0);
+});
+
 ui.parameterSlider.addEventListener("input", (event) => {
   trainer.setParamBudget(Number(event.target.value));
+  if (playerWorld.phase === "dead" && playerWorld.deadTimer < 0.35) {
+    return;
+  }
+
   playerWorld.reset(5, false);
+  updateArchitectureReadout();
+});
+
+let activeTopic = "model";
+
+function renderTopicContent(topic) {
+  activeTopic = topic;
+  ui.topicTabs.forEach((btn) => {
+    btn.classList.toggle("is-active", btn.dataset.tab === topic);
+  });
+
+  const net = trainer.bestNetwork;
+  const { formula } = describeArchitecture(net);
+
+  if (topic === "model") {
+    ui.modalTitle.textContent = "1. The AI Model & What Parameters Mean";
+    ui.modalContent.innerHTML = `
+      <div class="guide-grid">
+        <article class="guide-card">
+          <h3>What AI Model Is Running Here?</h3>
+          <p>
+            This is a <strong>Multi-Layer Perceptron (MLP) Policy Network</strong> — a lightweight feed-forward neural network built from scratch in vanilla JavaScript (no PyTorch, no TensorFlow, no cloud API).
+          </p>
+          <p>
+            Unlike ChatGPT (which predicts text tokens with billions of parameters), this is a <strong>real-time control policy</strong>: it reads 6 numbers from the game 60 times per second and outputs one decision — <em>Flap</em> or <em>Glide</em>.
+          </p>
+        </article>
+
+        <article class="guide-card">
+          <h3>What Are the <span class="mono">${net.params}</span> Parameters?</h3>
+          <p>
+            Every parameter is a single trainable decimal number (<code>Float32</code>) — either a <strong>weight</strong> (how strongly a neuron cares about an input) or a <strong>bias</strong> (a threshold offset).
+          </p>
+          <p class="guide-code mono">${net.label} &nbsp;|&nbsp; ${formula}</p>
+          <p>
+            Hidden layers use <code>tanh(x)</code> to combine signals non-linearly, and the output uses <code>sigmoid(x)</code> to turn the final score into a 0%–100% flap probability.
+          </p>
+        </article>
+      </div>
+
+      <div class="scale-compare">
+        <div class="scale-chip">
+          <strong class="mono">${net.params} params</strong>
+          <span>This Flappy Bird reflex controller (runs in &lt;0.01ms)</span>
+        </div>
+        <div class="scale-chip">
+          <strong class="mono">~25M–100M</strong>
+          <span>Real-time vision models (object detection / lane tracking)</span>
+        </div>
+        <div class="scale-chip">
+          <strong class="mono">70B–1T+</strong>
+          <span>Frontier LLMs (reasoning &amp; language generation)</span>
+        </div>
+      </div>
+
+      <div class="analogy-box">
+        <p class="analogy-box__title">Real-World AI Connection: Self-Driving Cars</p>
+        <p>
+          Think of this 64-parameter network like the <strong>low-level steering &amp; braking reflex controller</strong> in an autonomous vehicle or racing drone. A huge perception model finds the obstacles, and a compact, ultra-fast policy network maps distance + speed into millisecond control actions so the car smoothly stays centered in its lane.
+        </p>
+      </div>
+    `;
+    return;
+  }
+
+  if (topic === "brain") {
+    ui.modalTitle.textContent = "2. Live Policy Brain — Inside a Decision";
+    ui.modalContent.innerHTML = `
+      <div class="guide-grid">
+        <article class="guide-card">
+          <h3>Live 6 Sensor Inputs (Updating Right Now)</h3>
+          <p>Every 16.6ms, the bird measures these 6 normalized numbers and feeds them into the left column of the network:</p>
+          <div id="live-sensor-bars" class="live-sensor-list"></div>
+        </article>
+
+        <article class="guide-card">
+          <h3>Reading the Glowing Network</h3>
+          <ul class="guide-list">
+            <li><strong>Blue / Green nodes &amp; lines:</strong> Positive activation pushing a signal upward.</li>
+            <li><strong>Pink / Rose nodes &amp; lines:</strong> Negative activation inhibiting or counter-balancing a signal.</li>
+            <li><strong>Rightmost Output Node:</strong> Passes the final sum through <code>sigmoid(z)</code>. Above <strong>52%</strong> turns gold (<strong>FLAP</strong>); below stays <strong>GLIDE</strong>.</li>
+          </ul>
+          <p class="guide-code mono" id="live-brain-summary" style="margin-top:10px;">Flap Probability: 0%</p>
+        </article>
+      </div>
+
+      <div class="analogy-box">
+        <p class="analogy-box__title">Why Feature Normalization Matters in AI Engineering</p>
+        <p>
+          Raw pixel coordinates (like <code>y = 320</code>) are huge compared to velocity. Dividing each sensor by the screen size or max speed keeps all 6 inputs near <code>[-1, +1]</code> — the exact same preprocessing step engineers use in robotics and self-driving perception stacks so neural weights stay stable.
+        </p>
+      </div>
+    `;
+    updateLiveBrainModalNumbers();
+    return;
+  }
+
+  if (topic === "evolution") {
+    ui.modalTitle.textContent = "3. How It Learns — Neuroevolution (Genetic Algorithm)";
+    ui.modalContent.innerHTML = `
+      <div class="guide-grid">
+        <article class="guide-card">
+          <h3>Why Evolution Instead of Backpropagation?</h3>
+          <p>
+            In Flappy Bird, there is no labeled dataset telling the bird the "correct" flap on every millisecond. Instead, we use <strong>Neuroevolution</strong> — a gradient-free Reinforcement Learning method inspired by natural selection:
+          </p>
+          <ul class="guide-list">
+            <li><strong>36 Parallel Birds:</strong> Each generation simulates 36 independent neural networks on the same pipe course simultaneously.</li>
+            <li><strong>Top-6 Elitism:</strong> When all 36 crash, the 6 highest-fitness brains survive unchanged as parents.</li>
+            <li><strong>Crossover &amp; Mutation (σ = ${trainer.mutationScale.toFixed(2)}):</strong> The remaining 30 birds are bred by mixing weights from two elites (35% crossover) and adding Gaussian random noise so they explore better timing.</li>
+          </ul>
+        </article>
+
+        <article class="guide-card">
+          <h3>Warm-Start (70%) &amp; Reward Shaping</h3>
+          <p>
+            <strong>Warm-Start (70%):</strong> Generation 0 seeds 70% of the flock from a starter heuristic policy so the AI learns from a flying baseline instead of spending 50 generations falling straight into the floor — similar to <em>imitation pre-training</em> before RL fine-tuning in real robotics.
+          </p>
+          <p>
+            <strong>Reward Function:</strong>
+          </p>
+          <p class="guide-code mono">+4.0 per pipe · +0.08/tick survival − center offset · −6.0 crash</p>
+          <p>Currently on <strong>Generation ${trainer.generation}</strong> (${trainer.totalRuns} total flights simulated in-browser).</p>
+        </article>
+      </div>
+
+      <div class="analogy-box">
+        <p class="analogy-box__title">Real-World AI Connection: OpenAI ES &amp; Robotics Simulation</p>
+        <p>
+          Evolutionary Strategies (ES) are used in real AI research to train walking robots and game agents in parallel physics simulators — because you can evaluate thousands of agents at once without needing differentiable physics!
+        </p>
+      </div>
+    `;
+    return;
+  }
+
+  if (topic === "eval") {
+    ui.modalTitle.textContent = "4. Understanding AI Score Progress & Eval Averages";
+    ui.modalContent.innerHTML = `
+      <div class="guide-grid">
+        <article class="guide-card">
+          <h3>Why Are There Two Lines on the Chart?</h3>
+          <ul class="guide-list">
+            <li><strong>Top-6 Avg (Gold Line — currently ${trainer.evalAverage.toFixed(2)} pipes):</strong> The average number of pipes cleared by the <em>6 best elite birds</em> in that generation. This shows the true skill ceiling of the winning AI lineage.</li>
+            <li><strong>Flock Avg (Cyan Dashed Line — currently ${trainer.popEvalAverage.toFixed(2)} pipes):</strong> The average across <em>all 36 birds</em>, including the 30 randomly mutated explorers. Because many mutations fail early, Flock Avg is naturally lower than Top-6 Avg.</li>
+            <li><strong>Record Avg (${trainer.bestEvalAverage.toFixed(2)} pipes):</strong> The highest Top-6 average achieved so far for your current model size.</li>
+          </ul>
+        </article>
+
+        <article class="guide-card">
+          <h3>Why Does the Graph Go Up and Down?</h3>
+          <p>
+            Each generation tests the birds on a <strong>brand-new pipe layout</strong> (a new random seed). That prevents the neural network from simply memorizing one pipe pattern — it forces the AI to learn <em>generalizable obstacle avoidance</em>!
+          </p>
+          <p>
+            When you see a dip, that generation had a trickier pipe sequence or aggressive mutations. Over time, both the gold Elite line and cyan Flock line climb upward.
+          </p>
+        </article>
+      </div>
+
+      <div class="analogy-box">
+        <p class="analogy-box__title">Real-World AI Connection: Train vs. Generalization Benchmarks</p>
+        <p>
+          In self-driving and RL engineering, testing on fresh random seeds every generation is like evaluating a self-driving policy on unseen city intersections instead of the exact same test track — it measures true generalization, not memorization.
+        </p>
+      </div>
+    `;
+    return;
+  }
+
+  // topic === "sensors" (Real-World AI & Engineering Showcase)
+  ui.modalTitle.textContent = "5. From Flappy Bird to Real-World Autonomous AI";
+  ui.modalContent.innerHTML = `
+    <div class="guide-grid">
+      <article class="guide-card">
+        <h3>The Perception → Policy → Action Loop</h3>
+        <p>Every autonomous AI system — from this bird to a Waymo robotaxi or quadcopter drone — runs the exact same 3-stage control loop:</p>
+        <ul class="guide-list">
+          <li><strong>1. Perception (Sensors):</strong> Here: 6 spatial values (pipe distance, gap center, velocity). In a self-driving car: LiDAR point clouds, radar velocity, and camera lane lines.</li>
+          <li><strong>2. Policy Network (Brain):</strong> Here: a ${net.params}-parameter MLP (<code>${net.label}</code>) running in <code>Float32Array</code>. In a car: a neural planner predicting safe trajectory probabilities.</li>
+          <li><strong>3. Actuation (Action):</strong> Here: binary Flap / Glide at 60Hz. In a car: steering angle, throttle, and brake pressure at 50–100Hz.</li>
+        </ul>
+      </article>
+
+      <article class="guide-card">
+        <h3>Engineering Highlights (Portfolio / Recruiter View)</h3>
+        <ul class="guide-list">
+          <li><strong>Zero-Dependency ML Engine:</strong> Hand-written forward pass, Gaussian Box-Muller sampling, uniform crossover, and elitist selection in pure ES modules.</li>
+          <li><strong>Deterministic Fixed-Timestep Physics:</strong> <code>1/60s</code> accumulator ensures identical physics across 60Hz and 120Hz displays, up to 2,400 sim-ticks/sec at <code>4× Sim</code>.</li>
+          <li><strong>Dynamic Architecture Scaling:</strong> Live solver automatically chooses optimal 1- or 2-hidden-layer shapes + residual skip features for any budget from 33 to 1,000 params.</li>
+        </ul>
+      </article>
+    </div>
+
+    <div class="analogy-box">
+      <p class="analogy-box__title">Try This Experiment Right Now!</p>
+      <p>
+        Switch to <strong>Watch AI Learn</strong>, toggle <strong>4× Sim</strong>, and compare how fast a tiny <strong>33-param</strong> network learns versus a <strong>64-param</strong> or <strong>500-param</strong> network. Bigger networks have higher capacity, but smaller networks evolve faster in early generations because evolution searches fewer dimensions!
+      </p>
+    </div>
+  `;
+}
+
+function updateLiveBrainModalNumbers() {
+  const container = document.querySelector("#live-sensor-bars");
+  const summary = document.querySelector("#live-brain-summary");
+  if (!container || !summary) {
+    return;
+  }
+  const trace = trainer.lastTrace ?? trainer.bestNetwork.predictWithTrace(activeWorld().getObservation());
+  const labels = [
+    "ΔY Gap Center",
+    "Vertical Speed",
+    "Pipe Distance X",
+    "Top Pipe Edge",
+    "Bottom Pipe Edge",
+    "Score Progress",
+  ];
+  container.innerHTML = labels
+    .map((label, i) => {
+      const val = trace.inputs[i] ?? 0;
+      const pct = Math.round(clamp((val + 1) * 50, 0, 100));
+      return `
+        <div class="live-sensor-row">
+          <span>${label}</span>
+          <div class="live-sensor-row__bar"><div class="live-sensor-row__fill" style="width:${pct}%"></div></div>
+          <span class="mono" style="text-align:right;">${val >= 0 ? "+" : ""}${val.toFixed(2)}</span>
+        </div>
+      `;
+    })
+    .join("");
+  const probPct = Math.round(trace.prob * 100);
+  summary.textContent = `sigmoid(${trace.logit.toFixed(2)}) = ${probPct}% → ${probPct > 52 ? "FLAP!" : "GLIDE"}`;
+}
+
+function openTopicModal(topic = "model") {
+  renderTopicContent(topic);
+  ui.modal.hidden = false;
+}
+
+function setModalOpen(open) {
+  ui.modal.hidden = !open;
+}
+
+ui.infoToggle.addEventListener("click", () => openTopicModal("model"));
+
+ui.birdSwatches.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    appState.birdSkin = btn.dataset.bird;
+    appState.trail = [];
+    ui.birdSwatches.forEach((el) => el.classList.toggle("is-active", el === btn));
+  });
+});
+
+ui.levelPills.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const nextIdx = Number(btn.dataset.level);
+    if (nextIdx === appState.levelIndex) {
+      return;
+    }
+    appState.levelIndex = nextIdx;
+    appState.trail = [];
+    ui.levelPills.forEach((el) => el.classList.toggle("is-active", el === btn));
+    trainer.setParamBudget(Number(ui.parameterSlider.value));
+    playerWorld.reset(5, false);
+  });
+});
+ui.modalClose.addEventListener("click", () => setModalOpen(false));
+ui.modal.addEventListener("click", (event) => {
+  if (event.target.hasAttribute("data-close-modal")) {
+    setModalOpen(false);
+  }
+});
+
+ui.topicTabs.forEach((tab) => {
+  tab.addEventListener("click", () => {
+    renderTopicContent(tab.dataset.tab);
+  });
+});
+
+// Wire every clickable [data-topic] card, KPI, telemetry row, and chart
+document.querySelectorAll("[data-topic]").forEach((el) => {
+  if (el === ui.infoToggle) {
+    return;
+  }
+  const handleOpen = (event) => {
+    if (event.target.closest("input, button.chip-toggle")) {
+      return;
+    }
+    openTopicModal(el.dataset.topic);
+  };
+  el.addEventListener("click", handleOpen);
+  el.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      openTopicModal(el.dataset.topic);
+    }
+  });
 });
 
 window.addEventListener("keydown", (event) => {
-  if (event.code === "Space") {
+  if (event.code === "Escape" && !ui.modal.hidden) {
+    setModalOpen(false);
+    return;
+  }
+  if (event.code === "Space" && ui.modal.hidden) {
     event.preventDefault();
     onPrimaryAction();
   }
@@ -1222,6 +2589,7 @@ canvas.addEventListener("pointerdown", () => {
 });
 
 setMode("player");
+updateArchitectureReadout();
 requestAnimationFrame((time) => {
   appState.lastTime = time;
   frame(time);
