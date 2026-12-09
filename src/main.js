@@ -115,9 +115,9 @@ const evalChartSurface = setupHiDPICanvas(ui.evalChart, 290, 104);
 const netCanvasSurface = setupHiDPICanvas(ui.netCanvas, 290, 108);
 
 const SPEED_PRESETS = [
-  { label: "1× Sim", steps: 10 },
-  { label: "2× Sim", steps: 20 },
-  { label: "4× Sim", steps: 40 },
+  { label: "Speed: 1×", steps: 12 },
+  { label: "Speed: 2×", steps: 24 },
+  { label: "Speed: 4×", steps: 48 },
 ];
 
 const BIRD_STYLES = {
@@ -450,15 +450,19 @@ class GameWorld {
   }
 
   getObservation() {
-    const nextPipe = this.getNextPipe();
+    const nextIdx = this.pipes.findIndex((pipe) => pipe.x + GAME.pipeWidth > this.bird.x - 10);
+    const idx = nextIdx >= 0 ? nextIdx : 0;
+    const nextPipe = this.pipes[idx];
+    const secondPipe = this.pipes[idx + 1] ?? nextPipe;
     const gapCenter = nextPipe.gapY + nextPipe.gap * 0.5;
+    const secondGapCenter = secondPipe.gapY + secondPipe.gap * 0.5;
     return [
       (this.bird.y - gapCenter) / GAME.height,
       this.bird.vy / 300,
       (nextPipe.x - this.bird.x) / GAME.width,
       (nextPipe.gapY - this.bird.y) / GAME.height,
       (nextPipe.gapY + nextPipe.gap - this.bird.y) / GAME.height,
-      this.score / 20,
+      (secondGapCenter - gapCenter) / GAME.height,
     ];
   }
 
@@ -510,7 +514,7 @@ class GameWorld {
       if (!pipe.passed && pipe.x + GAME.pipeWidth < this.bird.x) {
         pipe.passed = true;
         this.score += 1;
-        this.reward += 4;
+        this.reward += 5;
         scored = true;
       }
     }
@@ -523,8 +527,8 @@ class GameWorld {
 
     const nextPipe = this.getNextPipe();
     const gapCenter = nextPipe.gapY + nextPipe.gap * 0.5;
-    const distancePenalty = Math.abs(this.bird.y - gapCenter) / 180;
-    this.reward += 0.08 - distancePenalty * 0.035;
+    const distancePenalty = Math.abs(this.bird.y - gapCenter) / 160;
+    this.reward += 0.12 - distancePenalty * 0.06;
 
     if (this.hasCollision()) {
       this.phase = "dead";
@@ -536,7 +540,7 @@ class GameWorld {
       } else {
         this.bird.vy = Math.max(this.bird.vy, 55);
       }
-      this.reward -= 6;
+      this.reward -= 8;
       return { ended: true, reward: this.reward, scored, crashed: true };
     }
 
@@ -852,6 +856,7 @@ class EvolutionTrainer {
     this.demoLastScore = 0;
     this.lastTrace = null;
     this.bestNetwork = createHeuristicNetwork(this.inputSize, paramBudget);
+    this.bestValidationScore = this.validateNetwork(this.bestNetwork);
     this.demoWorld = new GameWorld({ seed: 7, autoplay: true });
     this.simStepsPerFrame = SPEED_PRESETS[0].steps;
     this.startGeneration();
@@ -872,7 +877,7 @@ class EvolutionTrainer {
     this.evalHistory = [];
     this.popEvalHistory = [];
     this.aliveCount = this.populationSize;
-    this.mutationScale = clamp(0.26 - paramBudget / 8000, 0.08, 0.22);
+    this.mutationScale = clamp(0.24 - paramBudget / 9000, 0.07, 0.2);
     this.actionConfidence = 0;
     this.previewFlap = 0;
     this.demoLastScore = 0;
@@ -880,8 +885,30 @@ class EvolutionTrainer {
     this.parents = null;
     this.generation = 0;
     this.bestNetwork = createHeuristicNetwork(this.inputSize, paramBudget);
+    this.bestValidationScore = this.validateNetwork(this.bestNetwork);
     this.startGeneration();
     this.resetDemo();
+  }
+
+  validateNetwork(net) {
+    // Fast 3-course generalization benchmark so hall-of-fame champion never regresses on a lucky seed
+    const seeds = [1013, 2029, 3041];
+    let totalFitness = 0;
+    const maxTicks = 60 * 45;
+    for (const seed of seeds) {
+      const w = new GameWorld({ seed, autoplay: true });
+      for (let t = 0; t < maxTicks; t += 1) {
+        if (net.predict(w.getObservation()) > 0.5) {
+          w.flap();
+        }
+        const res = w.step(GAME.fixedDt);
+        totalFitness += res.reward;
+        if (res.ended) {
+          break;
+        }
+      }
+    }
+    return totalFitness / seeds.length;
   }
 
   createGenerationSeed() {
@@ -897,7 +924,7 @@ class EvolutionTrainer {
           index === 0
             ? this.bestNetwork.clone()
             : index < this.populationSize * this.warmStartRatio
-              ? this.bestNetwork.mutate(0.12)
+              ? this.bestNetwork.mutate(index < 12 ? 0.06 : 0.14)
               : new NeuralNet(this.inputSize, this.paramBudget),
         world: new GameWorld({ seed, autoplay: true }),
         fitness: 0,
@@ -908,10 +935,22 @@ class EvolutionTrainer {
     }
 
     const elites = this.parents.slice(0, this.eliteCount);
-    const mutationScale = clamp(0.26 - this.paramBudget / 8000, 0.08, 0.22);
+    // Adaptive mutation: smoothly tightens as elite avg climbs so the AI polishes high-score precision
+    const baseSigma = clamp(0.24 - this.paramBudget / 9000, 0.07, 0.2);
+    const decay = Math.pow(0.955, Math.min(this.bestEvalAverage, 35));
+    const mutationScale = clamp(baseSigma * decay, 0.03, 0.2);
     this.mutationScale = mutationScale;
 
     this.population = [];
+    // Slot 0: Hall-of-fame champion (never lost)
+    this.population.push({
+      net: this.bestNetwork.clone(),
+      world: new GameWorld({ seed, autoplay: true }),
+      fitness: 0,
+      alive: true,
+      steps: 0,
+    });
+    // Slot 1: Latest generation #1 elite untouched
     this.population.push({
       net: elites[0].net.clone(),
       world: new GameWorld({ seed, autoplay: true }),
@@ -921,10 +960,13 @@ class EvolutionTrainer {
     });
 
     while (this.population.length < this.populationSize) {
+      const idx = this.population.length;
       const parentA = elites[Math.floor(Math.random() * elites.length)].net;
       const parentB = elites[Math.floor(Math.random() * elites.length)].net;
-      let child = Math.random() < 0.35 ? parentA.crossover(parentB) : parentA.clone();
-      child = child.mutate(mutationScale);
+      let child = Math.random() < 0.4 ? parentA.crossover(parentB) : parentA.clone();
+      // Multi-tier mutation: fine-tuners (0.35x), standard (1.0x), bold explorers (1.65x)
+      const tierMult = idx < 16 ? 0.35 : idx < 31 ? 1.0 : 1.65;
+      child = child.mutate(mutationScale * tierMult);
       this.population.push({
         net: child,
         world: new GameWorld({ seed, autoplay: true }),
@@ -964,10 +1006,12 @@ class EvolutionTrainer {
     }
     this.bestScore = Math.max(this.bestScore, generationBest.world.score);
 
-    if (generationBest.fitness >= this.bestFitness) {
+    // Promote generationBest to live champion only if it wins on 3 unseen validation courses
+    const candidateVal = this.validateNetwork(generationBest.net);
+    if (candidateVal > this.bestValidationScore) {
+      this.bestValidationScore = candidateVal;
       this.bestFitness = generationBest.fitness;
       this.bestNetwork = generationBest.net.clone();
-      // Do not cut off a falling dead demo bird mid-fall
       if (this.demoWorld.phase !== "dead") {
         this.resetDemo();
       }
@@ -978,6 +1022,8 @@ class EvolutionTrainer {
   }
 
   updateTraining() {
+    // Dynamic horizon: grows from 35s (~24 pipes) up to 120s (~85+ pipes) as AI improves!
+    const maxSteps = 60 * clamp(Math.round(35 + this.bestEvalAverage * 2.5), 35, 120);
     for (let step = 0; step < this.simStepsPerFrame; step += 1) {
       let living = 0;
       for (const agent of this.population) {
@@ -993,7 +1039,7 @@ class EvolutionTrainer {
         const { ended, reward } = agent.world.step(GAME.fixedDt);
         agent.fitness += reward;
         agent.steps += 1;
-        if (ended || agent.steps > 60 * 24) {
+        if (ended || agent.steps > maxSteps) {
           agent.alive = false;
         }
       }
@@ -1009,7 +1055,7 @@ class EvolutionTrainer {
   resetDemo() {
     this.demoLastScore = this.demoWorld.score;
     this.bestScore = Math.max(this.bestScore, this.demoLastScore);
-    this.demoWorld.reset(this.createGenerationSeed() + 11, true);
+    this.demoWorld.reset(randomSeed(), true);
     this.demoWorld.flap();
   }
 
@@ -1031,7 +1077,7 @@ class EvolutionTrainer {
     const flapProb = trace.prob;
     this.actionConfidence = flapProb;
     this.previewFlap = flapProb;
-    if (flapProb > 0.52) {
+    if (flapProb > 0.5) {
       const flapped = this.demoWorld.flap();
       if (flapped) {
         sound.play("flap");
@@ -1039,6 +1085,7 @@ class EvolutionTrainer {
     }
     const { ended, reward, scored, crashed } = this.demoWorld.step(GAME.fixedDt);
     if (scored) {
+      this.bestScore = Math.max(this.bestScore, this.demoWorld.score);
       sound.play("score");
     }
     if (crashed) {
@@ -1729,7 +1776,7 @@ function drawAiVisionOverlay(world) {
   const birdY = world.bird.y;
   const prob = trainer.actionConfidence ?? 0;
   const aligned = Math.abs(birdY - gapCenterY) <= 14;
-  const isFlap = prob > 0.52;
+  const isFlap = prob > 0.5;
   const t = appState.visualTime;
 
   const accent = isFlap ? "#fbbf24" : aligned ? "#34d399" : "#38bdf8";
@@ -2679,8 +2726,8 @@ function syncUi() {
   ui.hudGen.textContent = `${lvl.code} ${lvl.name.toUpperCase()} · GEN ${trainer.generation}`;
   ui.hudParams.textContent = `${trainer.bestNetwork.params}P`;
   ui.hudAlive.textContent = `${trainer.aliveCount}/${trainer.populationSize}`;
-  ui.hudActionBadge.textContent = flapPct > 52 ? `FLAP ${flapPct}%` : `GLIDE ${flapPct}%`;
-  ui.hudActionBadge.classList.toggle("is-flap", flapPct > 52);
+  ui.hudActionBadge.textContent = flapPct > 50 ? `FLAP ${flapPct}%` : `GLIDE ${flapPct}%`;
+  ui.hudActionBadge.classList.toggle("is-flap", flapPct > 50);
 
   updateNarrator(world, flapPct, isAiRunning);
 
@@ -2849,7 +2896,7 @@ function renderTopicContent(topic) {
             <span class="decoder-num">1</span>
             <div class="decoder-text">
               <strong>Output — Final Flap Decision</strong>
-              <span>1 neuron outputs a 0%–100% chance to flap. Above <strong>52%</strong> = FLAP! Below = GLIDE.</span>
+              <span>1 neuron outputs a 0%–100% chance to flap. Above <strong>50%</strong> = FLAP! Below = GLIDE.</span>
             </div>
           </div>
         </div>
@@ -2919,7 +2966,7 @@ function renderTopicContent(topic) {
         </div>
         <div class="gauge-labels mono">
           <span>0% Glide</span>
-          <span>▲ 52% = Flap!</span>
+          <span>▲ 50% = Flap!</span>
           <span>100% Flap</span>
         </div>
       </div>
@@ -2933,6 +2980,14 @@ function renderTopicContent(topic) {
           The AI doesn't see pixels like a human — 60 times a second it reads these 6 clean numbers and reacts:
         </p>
         <div id="live-sensor-bars" class="live-sensor-list"></div>
+      </div>
+
+      <div class="vis-card">
+        <p class="vis-card__title">What Do "AI Vision" &amp; "Speed: 1× / 2× / 4×" Do?</p>
+        <p class="vis-card__lead">
+          <strong>AI Vision:</strong> Draws the subtle dashed target lines and gap reticle on the game screen so you can see the exact pipe gap center and edges the AI's sensors are measuring.<br/>
+          <strong>Speed: 1× / 2× / 4×:</strong> Speeds up how fast the <em>36 invisible background birds</em> train (up to 4× faster generations!) while keeping the visible champion bird flying at normal human-watchable speed!
+        </p>
       </div>
 
       <div class="vis-card">
@@ -3085,7 +3140,7 @@ function renderTopicContent(topic) {
       <div class="exp-list">
         <div class="exp-item">
           <strong>1. Small Brain vs. Big Brain (Search Space)</strong>
-          <span>Click <b>Watch AI Learn</b> + <b>4× Sim</b>. Try <b>33 params</b> vs <b>64</b> vs <b>500</b>. Notice smaller brains learn faster in Gen 1–10 because evolution has fewer knobs to tune!</span>
+          <span>Click <b>Watch AI Learn</b> + <b>Speed: 4×</b>. Try <b>33 params</b> vs <b>64</b> vs <b>500</b>. Notice smaller brains learn faster in Gen 1–10 because evolution has fewer knobs to tune!</span>
         </div>
         <div class="exp-item">
           <strong>2. Domain Shift (Harder Levels)</strong>
@@ -3160,7 +3215,7 @@ function updateLiveBrainModalNumbers() {
     ["Pipe Distance", "Shrinks toward 0 as the next pipe gets closer"],
     ["Room Above", "Vertical space between bird and the top pipe lip"],
     ["Room Below", "Vertical space between bird and the bottom pipe lip"],
-    ["Game Progress", "Grows with score so the AI adapts as gaps narrow"],
+    ["Next Pipe Ahead", "Height difference to the 2nd pipe ahead so the AI plans early!"],
   ];
   container.innerHTML = sensors
     .map(([label, desc], i) => {
@@ -3186,7 +3241,7 @@ function updateLiveBrainModalNumbers() {
   if (gaugeFill) {
     gaugeFill.style.width = `${probPct}%`;
   }
-  summary.textContent = `${probPct}% · ${probPct > 52 ? "FLAP!" : "GLIDE"}`;
+  summary.textContent = `${probPct}% · ${probPct > 50 ? "FLAP!" : "GLIDE"}`;
 }
 
 function openTopicModal(topic = "model") {
