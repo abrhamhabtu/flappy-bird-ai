@@ -1197,6 +1197,8 @@ input[type="range"]::-moz-range-thumb {
 .telemetry__chart-head span {
   font-size: 0.7rem;
   color: #9dc0d4;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 #net-canvas,
@@ -2062,6 +2064,93 @@ input[type="range"]::-moz-range-thumb {
   .sensor-legend,
   .chart-legend {
     font-size: 0.57rem;
+  }
+
+  /* Align left AI Guide drawer to exact left-panel width so it NEVER overlaps the game canvas */
+  .drawer {
+    top: 6px;
+    left: 6px;
+    bottom: 6px;
+    width: max(225px, calc(29.5% - 2px));
+  }
+
+  .drawer__panel {
+    padding: 11px 12px;
+    border-radius: 18px;
+  }
+
+  .drawer__head h2 {
+    font-size: 0.94rem;
+  }
+
+  .topic-tabs {
+    padding: 7px 0 6px;
+    gap: 4px;
+  }
+
+  .topic-tab {
+    padding: 3px 7px;
+    font-size: 0.63rem;
+  }
+
+  .drawer__body {
+    padding-top: 8px;
+    gap: 8px;
+  }
+
+  .vis-card,
+  .sandbox,
+  .analogy-box {
+    padding: 9px 10px;
+    border-radius: 12px;
+  }
+
+  .vis-card__title {
+    font-size: 0.74rem;
+  }
+
+  .vis-card__lead,
+  .analogy-box p {
+    font-size: 0.68rem;
+  }
+
+  .decoder-item {
+    grid-template-columns: 32px 1fr;
+    gap: 6px;
+    padding: 5px 7px;
+  }
+
+  .decoder-num {
+    height: 22px;
+    font-size: 0.68rem;
+  }
+
+  .decoder-text strong {
+    font-size: 0.67rem;
+  }
+
+  .decoder-text span {
+    font-size: 0.62rem;
+  }
+
+  .scale-compare {
+    gap: 4px;
+  }
+
+  .scale-chip {
+    padding: 5px 6px;
+  }
+
+  .scale-chip strong {
+    font-size: 0.7rem;
+  }
+
+  .scale-chip span {
+    font-size: 0.58rem;
+  }
+
+  .telemetry__chart-head span {
+    font-size: 0.59rem;
   }
 }
 
