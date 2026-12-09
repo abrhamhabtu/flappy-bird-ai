@@ -121,10 +121,10 @@ const SPEED_PRESETS = [
 ];
 
 const BIRD_STYLES = {
-  classic: { name: "Classic Cute", trail: "#fff8dc" },
-  cyber: { name: "Cyber Pilot", trail: "#38bdf8" },
-  pixel: { name: "Retro Pixel", trail: "#fde047" },
-  royal: { name: "Royal Crown", trail: "#fde68a" },
+  classic: { name: "Classic Cute", trail: "#fff8dc", feathers: ["#fde047", "#facc15", "#f59e0b", "#fffbeb"] },
+  cyber: { name: "Cyber Pilot", trail: "#38bdf8", feathers: ["#38bdf8", "#34d399", "#fbbf24", "#e0f2fe"] },
+  pixel: { name: "Retro Pixel", trail: "#fde047", feathers: ["#facc15", "#fef08a", "#fb923c", "#ffffff"] },
+  royal: { name: "Royal Crown", trail: "#fde68a", feathers: ["#a78bfa", "#7c3aed", "#fde047", "#f5f3ff"] },
 };
 
 const LEVELS = [
@@ -214,6 +214,7 @@ const appState = {
   accumulator: 0,
   visualTime: 0,
   trail: [],
+  feathers: [],
 };
 
 function currentLevel() {
@@ -1029,6 +1030,7 @@ class EvolutionTrainer {
     }
     if (crashed) {
       sound.play("hit");
+      spawnCrashFeathers(this.demoWorld.bird.x, this.demoWorld.bird.y);
     }
     if (ended) {
       this.demoReward = reward;
@@ -1110,6 +1112,7 @@ function updatePlayer() {
   }
   if (result.crashed) {
     sound.play("hit");
+    spawnCrashFeathers(playerWorld.bird.x, playerWorld.bird.y);
   }
 }
 
@@ -1683,6 +1686,101 @@ function drawAiVisionOverlay(world) {
   ctx.restore();
 }
 
+function spawnCrashFeathers(x, y) {
+  const style = BIRD_STYLES[appState.birdSkin] ?? BIRD_STYLES.classic;
+  const palette = style.feathers;
+  const count = 8;
+  for (let i = 0; i < count; i += 1) {
+    const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.5;
+    const speed = 55 + Math.random() * 95;
+    appState.feathers.push({
+      x: x + (Math.random() - 0.5) * 8,
+      y: y + (Math.random() - 0.5) * 8,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 65,
+      rot: Math.random() * Math.PI * 2,
+      vRot: (Math.random() - 0.5) * 7,
+      swayPhase: Math.random() * Math.PI * 2,
+      swaySpeed: 4.5 + Math.random() * 3.5,
+      size: 4.5 + Math.random() * 3.2,
+      life: 1.8 + Math.random() * 0.7,
+      maxLife: 2.2,
+      color: palette[i % palette.length],
+      isPixel: appState.birdSkin === "pixel",
+    });
+  }
+  if (appState.feathers.length > 32) {
+    appState.feathers.splice(0, appState.feathers.length - 32);
+  }
+}
+
+function updateFeathers() {
+  const dt = GAME.fixedDt;
+  const floorY = GAME.height - GAME.floorHeight + 4;
+  for (let i = appState.feathers.length - 1; i >= 0; i -= 1) {
+    const f = appState.feathers[i];
+    f.life -= dt;
+    if (f.life <= 0) {
+      appState.feathers.splice(i, 1);
+      continue;
+    }
+    if (f.y < floorY) {
+      // Air drag + gentle fluttering fall like real feathers!
+      f.vx *= 0.96;
+      f.vy = Math.min(f.vy + 165 * dt, 78);
+      f.swayPhase += f.swaySpeed * dt;
+      f.x += (f.vx + Math.sin(f.swayPhase) * 34) * dt;
+      f.y = Math.min(floorY, f.y + f.vy * dt);
+      f.rot += f.vRot * dt * 0.65;
+      f.vRot *= 0.985;
+    } else {
+      f.vx = 0;
+      f.vy = 0;
+    }
+  }
+}
+
+function drawFeathers() {
+  if (appState.feathers.length === 0) {
+    return;
+  }
+  ctx.save();
+  for (const f of appState.feathers) {
+    const alpha = clamp(f.life / 0.5, 0, 1);
+    ctx.save();
+    ctx.translate(f.x, f.y);
+    ctx.rotate(f.rot);
+    ctx.globalAlpha = alpha;
+    if (f.isPixel) {
+      ctx.fillStyle = "#2b1b17";
+      ctx.fillRect(-f.size * 0.6, -f.size * 0.35, f.size * 1.2, f.size * 0.7);
+      ctx.fillStyle = f.color;
+      ctx.fillRect(-f.size * 0.45, -f.size * 0.22, f.size * 0.9, f.size * 0.44);
+    } else {
+      // Sculpted soft feather with central quill vein
+      ctx.fillStyle = f.color;
+      ctx.strokeStyle = "rgba(45, 25, 10, 0.55)";
+      ctx.lineWidth = 0.85;
+      ctx.beginPath();
+      ctx.moveTo(-f.size, 0);
+      ctx.quadraticCurveTo(-f.size * 0.2, -f.size * 0.58, f.size, 0);
+      ctx.quadraticCurveTo(-f.size * 0.2, f.size * 0.58, -f.size, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
+      ctx.lineWidth = 0.65;
+      ctx.beginPath();
+      ctx.moveTo(-f.size * 0.9, 0);
+      ctx.lineTo(f.size * 0.75, 0);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 function drawBirdTrail() {
   if (appState.trail.length === 0) {
     return;
@@ -1791,95 +1889,144 @@ function drawBird(world) {
 }
 
 function drawClassicCuteBird(wingTimer, isDead) {
-  // 1. Cute tiny rounded tail
+  // 1. Layered soft tail feathers
+  ctx.strokeStyle = "#4a250b";
+  ctx.lineWidth = 1.45;
+  ctx.lineJoin = "round";
+  ctx.fillStyle = "#ea580c";
+  ctx.beginPath();
+  ctx.moveTo(-12, -2);
+  ctx.quadraticCurveTo(-20, -6.5, -19.5, -1);
+  ctx.quadraticCurveTo(-17, 1, -11, 1);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
   ctx.fillStyle = "#f59e0b";
-  ctx.strokeStyle = "#4a250b";
-  ctx.lineWidth = 1.6;
   ctx.beginPath();
-  ctx.moveTo(-12, -1);
-  ctx.quadraticCurveTo(-19, -4, -18, 1);
-  ctx.quadraticCurveTo(-19, 5, -12, 4);
+  ctx.moveTo(-12, 0.5);
+  ctx.quadraticCurveTo(-20.5, 2, -18, 6);
+  ctx.quadraticCurveTo(-14, 6.2, -10.5, 4);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
 
-  // 2. Cute soft little top feather curl
+  // 2. Soft double-curl head tuft
   ctx.fillStyle = "#facc15";
-  ctx.strokeStyle = "#4a250b";
-  ctx.lineWidth = 1.4;
   ctx.beginPath();
-  ctx.moveTo(-2, -10.5);
-  ctx.quadraticCurveTo(-5.5, -15.5, -1, -14.5);
-  ctx.quadraticCurveTo(2.5, -14, 3, -10.5);
+  ctx.moveTo(-4, -10.5);
+  ctx.quadraticCurveTo(-7.5, -16.5, -2.2, -15.2);
+  ctx.quadraticCurveTo(0, -17.2, 2.8, -14.2);
+  ctx.quadraticCurveTo(4.2, -12, 3.2, -10.2);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
 
-  // 3. Plump, sunny rounded body
-  const bodyGrad = ctx.createRadialGradient(-3, -5, 2, 0, 2, 17);
-  bodyGrad.addColorStop(0, "#fef08a");
-  bodyGrad.addColorStop(0.5, "#facc15");
-  bodyGrad.addColorStop(0.88, "#f59e0b");
-  bodyGrad.addColorStop(1, "#d97706");
+  // 3. Plump, studio-shaded rounded body
+  const bodyGrad = ctx.createRadialGradient(-3.5, -5.5, 2, 0, 2.5, 18);
+  bodyGrad.addColorStop(0, "#fef9c3");
+  bodyGrad.addColorStop(0.32, "#fde047");
+  bodyGrad.addColorStop(0.72, "#f59e0b");
+  bodyGrad.addColorStop(1, "#c2410c");
 
   ctx.fillStyle = bodyGrad;
-  ctx.strokeStyle = "#4a250b";
-  ctx.lineWidth = 1.8;
+  ctx.strokeStyle = "#451a03";
+  ctx.lineWidth = 1.85;
   ctx.beginPath();
-  ctx.ellipse(0, 0, 15.5, 12, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 0, 16, 12.2, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
+  // Clipped internal anatomical shading (cream chest, feather tufts, rim light, wing cast shadow)
   ctx.save();
   ctx.beginPath();
-  ctx.ellipse(0, 0, 14.5, 11, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 0, 15, 11.2, 0, 0, Math.PI * 2);
   ctx.clip();
+
+  // Soft cream belly
   ctx.fillStyle = "#fffbeb";
   ctx.beginPath();
-  ctx.ellipse(2, 8.2, 11, 5.6, 0, 0, Math.PI * 2);
+  ctx.ellipse(3, 8.6, 11.5, 6, -0.05, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = "rgba(255, 255, 255, 0.45)";
+
+  // Subtle U-shaped chest feather detail
+  ctx.strokeStyle = "rgba(217, 119, 6, 0.25)";
+  ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.ellipse(-2, -6.5, 8.5, 3, -0.1, 0, Math.PI * 2);
+  ctx.arc(4, 6.2, 2.2, 0.15, Math.PI - 0.15);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(8.5, 5.8, 2.0, 0.15, Math.PI - 0.15);
+  ctx.stroke();
+
+  // Specular sunlit rim highlight along top back
+  ctx.fillStyle = "rgba(255, 255, 255, 0.5)";
+  ctx.beginPath();
+  ctx.ellipse(-2.5, -7.2, 9.2, 2.9, -0.14, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Soft cast shadow under wing
+  ctx.fillStyle = "rgba(120, 53, 15, 0.16)";
+  ctx.beginPath();
+  ctx.ellipse(-4.5, 4.5, 7.5, 3.6, 0.08, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
-  // 4. Smooth-flapping wing
-  const continuousFlap = isDead ? 0.12 : Math.sin(wingTimer * 22) * 0.52;
-  const wingOffsetY = isDead ? 1.5 : 1.5 + Math.sin(wingTimer * 22) * 2.4;
-  ctx.save();
-  ctx.translate(-4.2, wingOffsetY);
-  ctx.rotate(continuousFlap);
-  const wingGrad = ctx.createLinearGradient(0, -5, 0, 6);
-  wingGrad.addColorStop(0, "#ffffff");
-  wingGrad.addColorStop(0.75, "#fef9c3");
-  wingGrad.addColorStop(1, "#fde047");
-  ctx.fillStyle = wingGrad;
-  ctx.strokeStyle = "#6b3710";
-  ctx.lineWidth = 1.45;
+  // 4. Multi-feather layered wing
+  drawLayeredWing(wingTimer, isDead, ["#ffffff", "#fef9c3", "#fcd34d"], "#6b3710");
+
+  // 5. Lifelike glossy eye with warm amber iris ring
+  drawGlossyEye(6.4, -3.2, 5.5, "#451a03", "#d97706", isDead);
+
+  // Rosy cheek blush
+  ctx.fillStyle = "rgba(251, 113, 133, 0.38)";
   ctx.beginPath();
-  ctx.moveTo(6.5, -2);
-  ctx.quadraticCurveTo(1.5, -6, -5, -4);
-  ctx.quadraticCurveTo(-9.5, -1.8, -8.5, 1.5);
-  ctx.quadraticCurveTo(-6.2, 4.5, -1.5, 4.6);
-  ctx.quadraticCurveTo(4, 4.8, 7, 1.6);
-  ctx.quadraticCurveTo(8, -0.4, 6.5, -2);
+  ctx.ellipse(4.8, 2.8, 3.4, 2.0, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 6. Sculpted glossy coral beak with nostril dot
+  drawRoundedBeak("#fb7145", "#ea580c", "#451a03");
+}
+
+function drawLayeredWing(wingTimer, isDead, stops, outline) {
+  const continuousFlap = isDead ? 0.14 : Math.sin(wingTimer * 22) * 0.54;
+  const wingOffsetY = isDead ? 1.8 : 1.5 + Math.sin(wingTimer * 22) * 2.4;
+  ctx.save();
+  ctx.translate(-4.4, wingOffsetY);
+  ctx.rotate(continuousFlap);
+
+  const wingGrad = ctx.createLinearGradient(0, -6, 0, 6);
+  wingGrad.addColorStop(0, stops[0]);
+  wingGrad.addColorStop(0.65, stops[1]);
+  wingGrad.addColorStop(1, stops[2]);
+
+  ctx.fillStyle = wingGrad;
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 1.45;
+  ctx.lineJoin = "round";
+
+  // Scalloped 3-feather primary wing contour
+  ctx.beginPath();
+  ctx.moveTo(6.8, -2.4);
+  ctx.quadraticCurveTo(1.8, -6.5, -5.2, -4.6);
+  ctx.quadraticCurveTo(-10.2, -2.5, -9.2, 0.8);
+  ctx.quadraticCurveTo(-7.2, 1.8, -6.2, 1.2);
+  ctx.quadraticCurveTo(-7.4, 4.2, -3.6, 4.6);
+  ctx.quadraticCurveTo(-1.8, 4.6, -1.0, 3.6);
+  ctx.quadraticCurveTo(1.8, 5.4, 5.8, 2.8);
+  ctx.quadraticCurveTo(8.4, 0.4, 6.8, -2.4);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
-  ctx.restore();
 
-  // 5. Big cute friendly eye
-  drawCuteEye(6.2, -3.2, 5.4, "#4a250b", isDead);
-
-  // Rosy cheek blush
-  ctx.fillStyle = "rgba(251, 113, 133, 0.36)";
+  // Inner covert feather accent line
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.65)";
+  ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.ellipse(4.8, 2.6, 3.2, 1.9, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // 6. Rounded coral beak
-  drawRoundedBeak("#fb7145", "#ea580c", "#4a250b");
+  ctx.moveTo(3.8, -2.2);
+  ctx.quadraticCurveTo(-1, -3.5, -5.5, -1.8);
+  ctx.stroke();
+  ctx.restore();
 }
 
 function drawCyberPilotBird(wingTimer, wingFrame, isDead) {
@@ -1975,8 +2122,8 @@ function drawCyberPilotBird(wingTimer, wingFrame, isDead) {
   ctx.stroke();
   ctx.restore();
 
-  // 5. Eye + Glowing Cyber HUD Visor
-  drawCuteEye(6.6, -3.4, 4.9, "#0f2940", isDead);
+  // 5. Eye + Glowing Cyber HUD Visor with LED hinge
+  drawGlossyEye(6.6, -3.4, 4.9, "#0f2940", "#0ea5e9", isDead);
 
   ctx.save();
   ctx.strokeStyle = "#0f172a";
@@ -1985,6 +2132,12 @@ function drawCyberPilotBird(wingTimer, wingFrame, isDead) {
   ctx.moveTo(-14.5, -3.2);
   ctx.lineTo(1.8, -3.8);
   ctx.stroke();
+
+  // Glowing emerald LED status dot on visor hinge
+  ctx.fillStyle = "#34d399";
+  ctx.beginPath();
+  ctx.arc(0.5, -3.7, 1.6, 0, Math.PI * 2);
+  ctx.fill();
 
   const visorGrad = ctx.createLinearGradient(1, -8, 13, 2);
   visorGrad.addColorStop(0, "rgba(56, 189, 248, 0.84)");
@@ -2133,33 +2286,12 @@ function drawRoyalBird(wingTimer, isDead) {
   ctx.fill();
   ctx.restore();
 
-  // 4. Smooth gold-trimmed wing
-  const flap = isDead ? 0.12 : Math.sin(wingTimer * 22) * 0.52;
-  ctx.save();
-  ctx.translate(-4.2, isDead ? 1.5 : 1.5 + Math.sin(wingTimer * 22) * 2.4);
-  ctx.rotate(flap);
-  const wingGrad = ctx.createLinearGradient(0, -5, 0, 6);
-  wingGrad.addColorStop(0, "#ffffff");
-  wingGrad.addColorStop(0.65, "#f5f3ff");
-  wingGrad.addColorStop(1, "#ddd6fe");
-  ctx.fillStyle = wingGrad;
-  ctx.strokeStyle = "#4c1d95";
-  ctx.lineWidth = 1.45;
-  ctx.beginPath();
-  ctx.moveTo(6.5, -2);
-  ctx.quadraticCurveTo(1.5, -6, -5, -4);
-  ctx.quadraticCurveTo(-9.5, -1.8, -8.5, 1.5);
-  ctx.quadraticCurveTo(-6.2, 4.5, -1.5, 4.6);
-  ctx.quadraticCurveTo(4, 4.8, 7, 1.6);
-  ctx.quadraticCurveTo(8, -0.4, 6.5, -2);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  ctx.restore();
+  // 4. Smooth gold-trimmed layered wing
+  drawLayeredWing(wingTimer, isDead, ["#ffffff", "#f5f3ff", "#ddd6fe"], "#4c1d95");
 
-  // 5. Big cute sparkling eye + rosy blush
-  drawCuteEye(6.2, -3.2, 5.4, "#2e1065", isDead);
-  ctx.fillStyle = "rgba(244, 114, 182, 0.36)";
+  // 5. Big cute sparkling eye with amethyst iris + rosy blush
+  drawGlossyEye(6.2, -3.2, 5.4, "#2e1065", "#9333ea", isDead);
+  ctx.fillStyle = "rgba(244, 114, 182, 0.38)";
   ctx.beginPath();
   ctx.ellipse(4.8, 2.6, 3.2, 1.9, 0, 0, Math.PI * 2);
   ctx.fill();
@@ -2168,7 +2300,14 @@ function drawRoyalBird(wingTimer, isDead) {
   drawRoundedBeak("#fbbf24", "#d97706", "#2e1065");
 }
 
-function drawCuteEye(cx, cy, r, outline, isDead) {
+function drawGlossyEye(cx, cy, r, outline, irisColor, isDead) {
+  // Subtle eye socket shadow
+  ctx.fillStyle = "rgba(15, 23, 42, 0.14)";
+  ctx.beginPath();
+  ctx.arc(cx - 0.3, cy + 0.6, r + 0.8, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Bright sclera
   ctx.fillStyle = "#ffffff";
   ctx.strokeStyle = outline;
   ctx.lineWidth = 1.5;
@@ -2179,26 +2318,34 @@ function drawCuteEye(cx, cy, r, outline, isDead) {
 
   if (isDead) {
     ctx.strokeStyle = "#1e293b";
-    ctx.lineWidth = 1.7;
+    ctx.lineWidth = 1.75;
     ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(cx - 1.8, cy - 1.8);
-    ctx.lineTo(cx + 1.9, cy + 1.9);
-    ctx.moveTo(cx + 1.9, cy - 1.8);
-    ctx.lineTo(cx - 1.8, cy + 1.9);
+    ctx.moveTo(cx - 1.9, cy - 1.9);
+    ctx.lineTo(cx + 2.0, cy + 2.0);
+    ctx.moveTo(cx + 2.0, cy - 1.9);
+    ctx.lineTo(cx - 1.9, cy + 2.0);
     ctx.stroke();
   } else {
-    ctx.fillStyle = "#0f172a";
+    // Rich colored iris ring
+    ctx.fillStyle = irisColor;
     ctx.beginPath();
-    ctx.arc(cx + 1.6, cy, r * 0.46, 0, Math.PI * 2);
+    ctx.arc(cx + 1.5, cy, r * 0.56, 0, Math.PI * 2);
     ctx.fill();
 
+    // Deep glossy pupil
+    ctx.fillStyle = "#0f172a";
+    ctx.beginPath();
+    ctx.arc(cx + 1.8, cy, r * 0.36, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Dual starlight catchlights
     ctx.fillStyle = "#ffffff";
     ctx.beginPath();
-    ctx.arc(cx + 2.4, cy - 1.1, r * 0.2, 0, Math.PI * 2);
+    ctx.arc(cx + 2.5, cy - 1.2, r * 0.22, 0, Math.PI * 2);
     ctx.fill();
     ctx.beginPath();
-    ctx.arc(cx + 0.6, cy + 1.0, r * 0.09, 0, Math.PI * 2);
+    ctx.arc(cx + 0.6, cy + 1.1, r * 0.1, 0, Math.PI * 2);
     ctx.fill();
   }
 }
@@ -2211,22 +2358,27 @@ function drawRoundedBeak(topColor, botColor, outline) {
   ctx.fillStyle = topColor;
   ctx.beginPath();
   ctx.moveTo(11, -1.4);
-  ctx.quadraticCurveTo(18.5, -1.4, 20.5, 1.4);
-  ctx.quadraticCurveTo(17.5, 3.4, 11, 3.1);
+  ctx.quadraticCurveTo(18.8, -1.6, 21.2, 1.4);
+  ctx.quadraticCurveTo(17.6, 3.6, 11, 3.1);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = "rgba(255, 255, 255, 0.4)";
+  // Glossy top shine + tiny nostril dot
+  ctx.fillStyle = "rgba(255, 255, 255, 0.48)";
   ctx.beginPath();
-  ctx.ellipse(15, 0.1, 2.6, 0.75, 0.12, 0, Math.PI * 2);
+  ctx.ellipse(15.2, -0.1, 2.8, 0.75, 0.12, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "rgba(69, 26, 3, 0.45)";
+  ctx.beginPath();
+  ctx.arc(13.8, 0.4, 0.65, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.fillStyle = botColor;
   ctx.beginPath();
   ctx.moveTo(11.2, 3.1);
-  ctx.quadraticCurveTo(16.5, 3.2, 18.5, 4.4);
-  ctx.quadraticCurveTo(15.2, 6.4, 11.2, 5.8);
+  ctx.quadraticCurveTo(16.6, 3.2, 18.8, 4.4);
+  ctx.quadraticCurveTo(15.2, 6.6, 11.2, 5.9);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
@@ -2331,6 +2483,7 @@ function render(world) {
   drawPipes(world);
   drawAiVisionOverlay(world);
   drawBird(world);
+  drawFeathers();
   drawScore(world);
   drawModeSpecificOverlay(world);
 
@@ -2436,8 +2589,12 @@ function syncUi() {
 
   updateNarrator(world, flapPct, isAiRunning);
 
-  if (!ui.modal.hidden && activeTopic === "brain") {
-    updateLiveBrainModalNumbers();
+  if (!ui.modal.hidden) {
+    if (activeTopic === "brain") {
+      updateLiveBrainModalNumbers();
+    } else if (activeTopic === "evolution") {
+      updateLiveFlockGrid();
+    }
   }
 
   drawNeuralNetVisualizer();
@@ -2482,6 +2639,7 @@ function updateFrame() {
     updatePlayer();
   }
   updateBirdTrail(activeWorld());
+  updateFeathers();
 }
 
 function frame(now) {
@@ -2553,81 +2711,102 @@ function renderTopicContent(topic) {
   const { formula } = describeArchitecture(net);
 
   if (topic === "model") {
-    ui.modalTitle.textContent = "1. The AI Model & What Parameters Mean";
+    ui.modalTitle.textContent = "What's Inside the AI Brain?";
     ui.modalContent.innerHTML = `
-      <div class="guide-grid">
-        <article class="guide-card">
-          <h3>What AI Model Is Running Here?</h3>
-          <p>
-            This is a <strong>Multi-Layer Perceptron (MLP) Policy Network</strong> — a lightweight feed-forward neural network built from scratch in vanilla JavaScript (no PyTorch, no TensorFlow, no cloud API).
-          </p>
-          <p>
-            Unlike ChatGPT (which predicts text tokens with billions of parameters), this is a <strong>real-time control policy</strong>: it reads 6 numbers from the game 60 times per second and outputs one decision — <em>Flap</em> or <em>Glide</em>.
-          </p>
-        </article>
-
-        <article class="guide-card">
-          <h3>What Are the <span class="mono">${net.params}</span> Parameters?</h3>
-          <p>
-            Every parameter is a single trainable decimal number (<code>Float32</code>) — either a <strong>weight</strong> (how strongly a neuron cares about an input) or a <strong>bias</strong> (a threshold offset).
-          </p>
-          <p class="guide-code mono">${net.label} &nbsp;|&nbsp; ${formula}</p>
-          <p>
-            Hidden layers use <code>tanh(x)</code> to combine signals non-linearly, and the output uses <code>sigmoid(x)</code> to turn the final score into a 0%–100% flap probability.
-          </p>
-        </article>
-      </div>
-
-      <div class="scale-compare">
-        <div class="scale-chip">
-          <strong class="mono">${net.params} params</strong>
-          <span>This Flappy Bird reflex controller (runs in &lt;0.01ms)</span>
-        </div>
-        <div class="scale-chip">
-          <strong class="mono">~25M–100M</strong>
-          <span>Real-time vision models (object detection / lane tracking)</span>
-        </div>
-        <div class="scale-chip">
-          <strong class="mono">70B–1T+</strong>
-          <span>Frontier LLMs (reasoning &amp; language generation)</span>
-        </div>
-      </div>
-
-      <div class="analogy-box">
-        <p class="analogy-box__title">Real-World AI Connection: Self-Driving Cars</p>
-        <p>
-          Think of this 64-parameter network like the <strong>low-level steering &amp; braking reflex controller</strong> in an autonomous vehicle or racing drone. A huge perception model finds the obstacles, and a compact, ultra-fast policy network maps distance + speed into millisecond control actions so the car smoothly stays centered in its lane.
+      <div class="vis-card">
+        <p class="vis-card__title">
+          <span>Simple Idea: 6 Eyes → ${net.params} Numbers → Flap?</span>
+          <span class="badge badge--emerald">MLP</span>
         </p>
+        <p class="vis-card__lead">
+          The bird's brain is a tiny <strong>Neural Network</strong> made of just <strong>${net.params} decimal numbers</strong> (weights &amp; biases). Every frame it turns 6 measurements into one yes/no reflex: <em>Flap</em> or <em>Glide</em>.
+        </p>
+        <div class="flow-strip">
+          <div class="flow-node"><strong>6 Eyes</strong><span>Pipe &amp; speed</span></div>
+          <span class="flow-arrow">→</span>
+          <div class="flow-node"><strong class="mono">${net.params} #s</strong><span>${net.label}</span></div>
+          <span class="flow-arrow">→</span>
+          <div class="flow-node"><strong>Flap %</strong><span>&gt;52% = Flap</span></div>
+        </div>
+        <p class="guide-code mono" style="margin-top:8px;">${formula}</p>
+      </div>
+
+      <div class="sandbox">
+        <p class="vis-card__title">
+          <span>Interactive: Try a Mini-Neuron!</span>
+          <span style="font-size:0.68rem;color:#0284c7;">Drag sliders</span>
+        </p>
+        <p class="vis-card__lead">See how 2 numbers decide whether to flap:</p>
+        <div class="sandbox__row">
+          <span>Below gap</span>
+          <input id="sb-dy" type="range" min="-100" max="100" value="40" />
+          <span id="sb-dy-val" class="mono">+40px</span>
+        </div>
+        <div class="sandbox__row">
+          <span>Falling fast</span>
+          <input id="sb-vy" type="range" min="-100" max="100" value="35" />
+          <span id="sb-vy-val" class="mono">+35</span>
+        </div>
+        <div class="sandbox__result">
+          <span id="sb-math" class="mono">sigmoid(+1.65) = 84%</span>
+          <span id="sb-decision" class="sandbox__badge is-flap">FLAP!</span>
+        </div>
+      </div>
+
+      <div class="vis-card">
+        <p class="vis-card__title">How Big Is ${net.params} Parameters?</p>
+        <div class="scale-compare">
+          <div class="scale-chip">
+            <strong class="mono">${net.params}</strong>
+            <span>This bird's fast reflex brain</span>
+          </div>
+          <div class="scale-chip">
+            <strong class="mono">~100M</strong>
+            <span>Car camera vision models</span>
+          </div>
+          <div class="scale-chip">
+            <strong class="mono">1 Trillion</strong>
+            <span>ChatGPT-class LLMs</span>
+          </div>
+        </div>
       </div>
     `;
+    wireNeuronSandbox();
     return;
   }
 
   if (topic === "brain") {
-    ui.modalTitle.textContent = "2. Live Policy Brain — Inside a Decision";
+    ui.modalTitle.textContent = "Watch the AI Think (Live)";
     ui.modalContent.innerHTML = `
-      <div class="guide-grid">
-        <article class="guide-card">
-          <h3>Live 6 Sensor Inputs (Updating Right Now)</h3>
-          <p>Every 16.6ms, the bird measures these 6 normalized numbers and feeds them into the left column of the network:</p>
-          <div id="live-sensor-bars" class="live-sensor-list"></div>
-        </article>
+      <div class="gauge-box">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;">
+          <span style="font-size:0.72rem;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#9dc0d4;">Live Flap Confidence</span>
+          <strong id="live-brain-summary" class="mono" style="font-size:0.95rem;color:#fde047;">0% · GLIDE</strong>
+        </div>
+        <div class="gauge-track">
+          <div id="live-gauge-fill" class="gauge-fill" style="width:0%"></div>
+          <div class="gauge-mark" title="52% Flap threshold"></div>
+        </div>
+        <div class="gauge-labels mono">
+          <span>0% Glide</span>
+          <span>▲ 52% Threshold</span>
+          <span>100% Flap</span>
+        </div>
+      </div>
 
-        <article class="guide-card">
-          <h3>Reading the Glowing Network</h3>
-          <ul class="guide-list">
-            <li><strong>Blue / Green nodes &amp; lines:</strong> Positive activation pushing a signal upward.</li>
-            <li><strong>Pink / Rose nodes &amp; lines:</strong> Negative activation inhibiting or counter-balancing a signal.</li>
-            <li><strong>Rightmost Output Node:</strong> Passes the final sum through <code>sigmoid(z)</code>. Above <strong>52%</strong> turns gold (<strong>FLAP</strong>); below stays <strong>GLIDE</strong>.</li>
-          </ul>
-          <p class="guide-code mono" id="live-brain-summary" style="margin-top:10px;">Flap Probability: 0%</p>
-        </article>
+      <div class="vis-card">
+        <p class="vis-card__title">
+          <span>The 6 Live Eyes</span>
+          <span style="font-size:0.68rem;color:#64748b;">Pink = − · Blue = +</span>
+        </p>
+        <p class="vis-card__lead">Watch these bars move as the bird flies right next to this panel:</p>
+        <div id="live-sensor-bars" class="live-sensor-list"></div>
       </div>
 
       <div class="analogy-box">
-        <p class="analogy-box__title">Why Feature Normalization Matters in AI Engineering</p>
+        <p class="analogy-box__title">Why Values Stay Between −1 and +1</p>
         <p>
-          Raw pixel coordinates (like <code>y = 320</code>) are huge compared to velocity. Dividing each sensor by the screen size or max speed keeps all 6 inputs near <code>[-1, +1]</code> — the exact same preprocessing step engineers use in robotics and self-driving perception stacks so neural weights stay stable.
+          Scaling every sensor near <code>−1</code> to <code>+1</code> keeps the math balanced — the same trick used in robotics and self-driving cars!
         </p>
       </div>
     `;
@@ -2636,141 +2815,204 @@ function renderTopicContent(topic) {
   }
 
   if (topic === "evolution") {
-    ui.modalTitle.textContent = "3. How It Learns — Neuroevolution (Genetic Algorithm)";
+    ui.modalTitle.textContent = "How 36 Birds Get Smarter";
     ui.modalContent.innerHTML = `
-      <div class="guide-grid">
-        <article class="guide-card">
-          <h3>Why Evolution Instead of Backpropagation?</h3>
-          <p>
-            In Flappy Bird, there is no labeled dataset telling the bird the "correct" flap on every millisecond. Instead, we use <strong>Neuroevolution</strong> — a gradient-free Reinforcement Learning method inspired by natural selection:
-          </p>
-          <ul class="guide-list">
-            <li><strong>36 Parallel Birds:</strong> Each generation simulates 36 independent neural networks on the same pipe course simultaneously.</li>
-            <li><strong>Top-6 Elitism:</strong> When all 36 crash, the 6 highest-fitness brains survive unchanged as parents.</li>
-            <li><strong>Crossover &amp; Mutation (σ = ${trainer.mutationScale.toFixed(2)}):</strong> The remaining 30 birds are bred by mixing weights from two elites (35% crossover) and adding Gaussian random noise so they explore better timing.</li>
-          </ul>
-        </article>
+      <div class="vis-card">
+        <p class="vis-card__title">No Answer Key — Natural Selection!</p>
+        <p class="vis-card__lead">Nobody teaches the bird when to flap. Instead, <strong>36 birds</strong> try at once and the smartest 6 pass on their brains:</p>
+        <div class="evo-steps">
+          <div class="evo-step"><span class="evo-step__num">1</span><strong>36 Fly</strong><span>Parallel test</span></div>
+          <div class="evo-step"><span class="evo-step__num">2</span><strong>Top 6 Win</strong><span>Keep best</span></div>
+          <div class="evo-step"><span class="evo-step__num">3</span><strong>Mutate</strong><span>Tweak weights</span></div>
+          <div class="evo-step"><span class="evo-step__num">4</span><strong>Next Gen</strong><span>Smarter flock</span></div>
+        </div>
+      </div>
 
-        <article class="guide-card">
-          <h3>Warm-Start (70%) &amp; Reward Shaping</h3>
-          <p>
-            <strong>Warm-Start (70%):</strong> Generation 0 seeds 70% of the flock from a starter heuristic policy so the AI learns from a flying baseline instead of spending 50 generations falling straight into the floor — similar to <em>imitation pre-training</em> before RL fine-tuning in real robotics.
-          </p>
-          <p>
-            <strong>Reward Function:</strong>
-          </p>
-          <p class="guide-code mono">+4.0 per pipe · +0.08/tick survival − center offset · −6.0 crash</p>
-          <p>Currently on <strong>Generation ${trainer.generation}</strong> (${trainer.totalRuns} total flights simulated in-browser).</p>
-        </article>
+      <div class="vis-card">
+        <p class="vis-card__title">
+          <span>Live 36-Bird Flock (Gen <span id="flock-gen-num" class="mono">${trainer.generation}</span>)</span>
+          <span id="flock-alive-label" class="mono" style="font-size:0.72rem;color:#059669;">${trainer.aliveCount}/36 flying</span>
+        </p>
+        <p class="vis-card__lead">Gold = elite leader · Green = still flying · Gray = crashed:</p>
+        <div id="live-flock-grid" class="flock-grid"></div>
       </div>
 
       <div class="analogy-box">
-        <p class="analogy-box__title">Real-World AI Connection: OpenAI ES &amp; Robotics Simulation</p>
+        <p class="analogy-box__title">Warm-Start (70%) + Mutation (σ = ${trainer.mutationScale.toFixed(2)})</p>
         <p>
-          Evolutionary Strategies (ES) are used in real AI research to train walking robots and game agents in parallel physics simulators — because you can evaluate thousands of agents at once without needing differentiable physics!
+          70% of Gen 0 starts with a basic flying reflex (like pre-training a robot), then random mutations discover sharper timing every generation.
         </p>
       </div>
     `;
+    updateLiveFlockGrid();
     return;
   }
 
   if (topic === "eval") {
-    ui.modalTitle.textContent = "4. Understanding AI Score Progress & Eval Averages";
+    ui.modalTitle.textContent = "Why Are There Two Score Lines?";
     ui.modalContent.innerHTML = `
-      <div class="guide-grid">
-        <article class="guide-card">
-          <h3>Why Are There Two Lines on the Chart?</h3>
-          <ul class="guide-list">
-            <li><strong>Top-6 Avg (Gold Line — currently ${trainer.evalAverage.toFixed(2)} pipes):</strong> The average number of pipes cleared by the <em>6 best elite birds</em> in that generation. This shows the true skill ceiling of the winning AI lineage.</li>
-            <li><strong>Flock Avg (Cyan Dashed Line — currently ${trainer.popEvalAverage.toFixed(2)} pipes):</strong> The average across <em>all 36 birds</em>, including the 30 randomly mutated explorers. Because many mutations fail early, Flock Avg is naturally lower than Top-6 Avg.</li>
-            <li><strong>Record Avg (${trainer.bestEvalAverage.toFixed(2)} pipes):</strong> The highest Top-6 average achieved so far for your current model size.</li>
-          </ul>
-        </article>
-
-        <article class="guide-card">
-          <h3>Why Does the Graph Go Up and Down?</h3>
-          <p>
-            Each generation tests the birds on a <strong>brand-new pipe layout</strong> (a new random seed). That prevents the neural network from simply memorizing one pipe pattern — it forces the AI to learn <em>generalizable obstacle avoidance</em>!
-          </p>
-          <p>
-            When you see a dip, that generation had a trickier pipe sequence or aggressive mutations. Over time, both the gold Elite line and cyan Flock line climb upward.
-          </p>
-        </article>
+      <div class="vis-card">
+        <p class="vis-card__title">Top-6 Avg vs. Flock Avg (in Pipes)</p>
+        <p class="vis-card__lead">Every generation tests 36 birds on a brand-new pipe course:</p>
+        <div class="split-bar">
+          <div class="split-bar__elite">6 Elites</div>
+          <div class="split-bar__explore">30 Mutated Explorers</div>
+        </div>
+        <div class="scale-compare" style="grid-template-columns:1fr 1fr;margin-top:10px;">
+          <div class="scale-chip" style="border-color:rgba(245,158,11,0.4);background:#fffbeb;">
+            <strong class="mono" style="color:#b45309;">${trainer.evalAverage.toFixed(2)} pipes</strong>
+            <span><strong>Top-6 Avg (Gold):</strong> How good the winning 6 brains are.</span>
+          </div>
+          <div class="scale-chip">
+            <strong class="mono">${trainer.popEvalAverage.toFixed(2)} pipes</strong>
+            <span><strong>Flock Avg (Blue):</strong> All 36 birds (lower because 30 test risky mutations).</span>
+          </div>
+        </div>
       </div>
 
       <div class="analogy-box">
-        <p class="analogy-box__title">Real-World AI Connection: Train vs. Generalization Benchmarks</p>
+        <p class="analogy-box__title">Why Does the Line Dip Sometimes?</p>
         <p>
-          In self-driving and RL engineering, testing on fresh random seeds every generation is like evaluating a self-driving policy on unseen city intersections instead of the exact same test track — it measures true generalization, not memorization.
+          Every generation gets a <strong>new random pipe layout</strong> so the AI can't memorize one course. Dips just mean a harder layout — the upward trend proves real learning!
         </p>
       </div>
     `;
     return;
   }
 
-  // topic === "sensors" (Real-World AI & Engineering Showcase)
-  ui.modalTitle.textContent = "5. From Flappy Bird to Real-World Autonomous AI";
+  // topic === "sensors" (Real-World AI)
+  ui.modalTitle.textContent = "Just Like a Self-Driving Car";
   ui.modalContent.innerHTML = `
-    <div class="guide-grid">
-      <article class="guide-card">
-        <h3>The Perception → Policy → Action Loop</h3>
-        <p>Every autonomous AI system — from this bird to a Waymo robotaxi or quadcopter drone — runs the exact same 3-stage control loop:</p>
-        <ul class="guide-list">
-          <li><strong>1. Perception (Sensors):</strong> Here: 6 spatial values (pipe distance, gap center, velocity). In a self-driving car: LiDAR point clouds, radar velocity, and camera lane lines.</li>
-          <li><strong>2. Policy Network (Brain):</strong> Here: a ${net.params}-parameter MLP (<code>${net.label}</code>) running in <code>Float32Array</code>. In a car: a neural planner predicting safe trajectory probabilities.</li>
-          <li><strong>3. Actuation (Action):</strong> Here: binary Flap / Glide at 60Hz. In a car: steering angle, throttle, and brake pressure at 50–100Hz.</li>
-        </ul>
-      </article>
-
-      <article class="guide-card">
-        <h3>Engineering Highlights (Portfolio / Recruiter View)</h3>
-        <ul class="guide-list">
-          <li><strong>Zero-Dependency ML Engine:</strong> Hand-written forward pass, Gaussian Box-Muller sampling, uniform crossover, and elitist selection in pure ES modules.</li>
-          <li><strong>Deterministic Fixed-Timestep Physics:</strong> <code>1/60s</code> accumulator ensures identical physics across 60Hz and 120Hz displays, up to 2,400 sim-ticks/sec at <code>4× Sim</code>.</li>
-          <li><strong>Dynamic Architecture Scaling:</strong> Live solver automatically chooses optimal 1- or 2-hidden-layer shapes + residual skip features for any budget from 33 to 1,000 params.</li>
-        </ul>
-      </article>
+    <div class="vis-card">
+      <p class="vis-card__title">Same 3-Step AI Loop Used Everywhere</p>
+      <p class="vis-card__lead">Autonomous machines all run <strong>Sensors → Brain → Action</strong> dozens of times per second:</p>
+      <div class="rw-grid">
+        <div class="rw-row">
+          <div class="rw-row__head">This Flappy Bird AI</div>
+          <div class="rw-row__chain">
+            <span class="rw-pill">6 Distances &amp; Speed</span>
+            <span class="flow-arrow">→</span>
+            <span class="rw-pill">${net.params}-Param MLP</span>
+            <span class="flow-arrow">→</span>
+            <span class="rw-pill">Flap / Glide</span>
+          </div>
+        </div>
+        <div class="rw-row">
+          <div class="rw-row__head">Self-Driving Car (Waymo / Tesla)</div>
+          <div class="rw-row__chain">
+            <span class="rw-pill">LiDAR &amp; Cameras</span>
+            <span class="flow-arrow">→</span>
+            <span class="rw-pill">Driving Policy Net</span>
+            <span class="flow-arrow">→</span>
+            <span class="rw-pill">Steer &amp; Brake</span>
+          </div>
+        </div>
+        <div class="rw-row">
+          <div class="rw-row__head">Autonomous Drone</div>
+          <div class="rw-row__chain">
+            <span class="rw-pill">Depth &amp; Gyro</span>
+            <span class="flow-arrow">→</span>
+            <span class="rw-pill">Flight Controller</span>
+            <span class="flow-arrow">→</span>
+            <span class="rw-pill">4 Rotor Speeds</span>
+          </div>
+        </div>
+      </div>
     </div>
 
     <div class="analogy-box">
-      <p class="analogy-box__title">Try This Experiment Right Now!</p>
+      <p class="analogy-box__title">Try a Live AI Experiment!</p>
       <p>
-        Switch to <strong>Watch AI Learn</strong>, toggle <strong>4× Sim</strong>, and compare how fast a tiny <strong>33-param</strong> network learns versus a <strong>64-param</strong> or <strong>500-param</strong> network. Bigger networks have higher capacity, but smaller networks evolve faster in early generations because evolution searches fewer dimensions!
+        Click <strong>Watch AI Learn</strong> + <strong>4× Sim</strong>, then slide between <strong>33 params</strong> and <strong>500 params</strong>. Smaller brains learn faster early; bigger brains have more capacity!
       </p>
     </div>
   `;
 }
 
+function wireNeuronSandbox() {
+  const dyEl = document.querySelector("#sb-dy");
+  const vyEl = document.querySelector("#sb-vy");
+  const dyVal = document.querySelector("#sb-dy-val");
+  const vyVal = document.querySelector("#sb-vy-val");
+  const mathEl = document.querySelector("#sb-math");
+  const decEl = document.querySelector("#sb-decision");
+  if (!dyEl || !vyEl) {
+    return;
+  }
+  const recalc = () => {
+    const dy = Number(dyEl.value);
+    const vy = Number(vyEl.value);
+    dyVal.textContent = `${dy >= 0 ? "+" : ""}${dy}px`;
+    vyVal.textContent = `${vy >= 0 ? "+" : ""}${vy}`;
+    const z = (dy / 100) * 2.4 + (vy / 100) * 1.6 - 0.15;
+    const p = sigmoid(z);
+    const pct = Math.round(p * 100);
+    mathEl.textContent = `sigmoid(${z >= 0 ? "+" : ""}${z.toFixed(2)}) = ${pct}%`;
+    const isFlap = pct > 52;
+    decEl.textContent = isFlap ? "FLAP!" : "GLIDE";
+    decEl.classList.toggle("is-flap", isFlap);
+    decEl.classList.toggle("is-glide", !isFlap);
+  };
+  dyEl.addEventListener("input", recalc);
+  vyEl.addEventListener("input", recalc);
+  recalc();
+}
+
+function updateLiveFlockGrid() {
+  const grid = document.querySelector("#live-flock-grid");
+  const genNum = document.querySelector("#flock-gen-num");
+  const aliveLabel = document.querySelector("#flock-alive-label");
+  if (!grid) {
+    return;
+  }
+  if (genNum) genNum.textContent = String(trainer.generation);
+  if (aliveLabel) aliveLabel.textContent = `${trainer.aliveCount}/${trainer.populationSize} flying`;
+  grid.innerHTML = trainer.population
+    .map((agent, i) => {
+      const cls = agent.alive ? (i === 0 ? "is-elite" : "is-alive") : "";
+      return `<div class="flock-dot ${cls}" title="Bird #${i + 1}: ${agent.alive ? "Flying" : "Crashed"} (${agent.world.score} pipes)">${agent.world.score}</div>`;
+    })
+    .join("");
+}
+
 function updateLiveBrainModalNumbers() {
   const container = document.querySelector("#live-sensor-bars");
   const summary = document.querySelector("#live-brain-summary");
+  const gaugeFill = document.querySelector("#live-gauge-fill");
   if (!container || !summary) {
     return;
   }
   const trace = trainer.lastTrace ?? trainer.bestNetwork.predictWithTrace(activeWorld().getObservation());
   const labels = [
-    "ΔY Gap Center",
-    "Vertical Speed",
-    "Pipe Distance X",
-    "Top Pipe Edge",
-    "Bottom Pipe Edge",
-    "Score Progress",
+    "Below/Above Gap",
+    "Falling Speed",
+    "Pipe Distance",
+    "Room Above",
+    "Room Below",
+    "Game Speed",
   ];
   container.innerHTML = labels
     .map((label, i) => {
-      const val = trace.inputs[i] ?? 0;
-      const pct = Math.round(clamp((val + 1) * 50, 0, 100));
+      const val = clamp(trace.inputs[i] ?? 0, -1, 1);
+      const mag = Math.round(Math.abs(val) * 50);
+      const left = val >= 0 ? 50 : 50 - mag;
+      const bg = val >= 0 ? "#0ea5e9" : "#fb7185";
       return `
         <div class="live-sensor-row">
           <span>${label}</span>
-          <div class="live-sensor-row__bar"><div class="live-sensor-row__fill" style="width:${pct}%"></div></div>
+          <div class="zero-bar">
+            <div class="zero-bar__fill" style="left:${left}%;width:${mag}%;background:${bg};"></div>
+          </div>
           <span class="mono" style="text-align:right;">${val >= 0 ? "+" : ""}${val.toFixed(2)}</span>
         </div>
       `;
     })
     .join("");
   const probPct = Math.round(trace.prob * 100);
-  summary.textContent = `sigmoid(${trace.logit.toFixed(2)}) = ${probPct}% → ${probPct > 52 ? "FLAP!" : "GLIDE"}`;
+  if (gaugeFill) {
+    gaugeFill.style.width = `${probPct}%`;
+  }
+  summary.textContent = `${probPct}% · ${probPct > 52 ? "FLAP!" : "GLIDE"}`;
 }
 
 function openTopicModal(topic = "model") {
