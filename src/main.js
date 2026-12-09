@@ -1728,9 +1728,7 @@ function drawAiVisionOverlay(world) {
   const birdX = world.bird.x + 12;
   const birdY = world.bird.y;
   const prob = trainer.actionConfidence ?? 0;
-  const dy = Math.round(birdY - gapCenterY);
-  const dx = Math.max(0, Math.round(nextPipe.x - world.bird.x));
-  const aligned = Math.abs(dy) <= 14;
+  const aligned = Math.abs(birdY - gapCenterY) <= 14;
   const isFlap = prob > 0.52;
   const t = appState.visualTime;
 
@@ -1738,16 +1736,22 @@ function drawAiVisionOverlay(world) {
 
   ctx.save();
 
-  // Soft glowing target corridor inside gap
-  const corridorGrad = ctx.createLinearGradient(nextPipe.x, nextPipe.gapY, nextPipe.x, nextPipe.gapY + nextPipe.gap);
-  corridorGrad.addColorStop(0, "rgba(251, 113, 133, 0.14)");
-  corridorGrad.addColorStop(0.5, "rgba(56, 189, 248, 0.14)");
-  corridorGrad.addColorStop(1, "rgba(251, 113, 133, 0.14)");
-  ctx.fillStyle = corridorGrad;
+  // Soft target zone inside gap
+  ctx.fillStyle = "rgba(56, 189, 248, 0.08)";
   ctx.fillRect(nextPipe.x, nextPipe.gapY, GAME.pipeWidth, nextPipe.gap);
 
-  // Top & bottom clearance scanlines
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.34)";
+  // Subtle dashed sightline to gap center
+  ctx.strokeStyle = accent;
+  ctx.globalAlpha = 0.72;
+  ctx.lineWidth = 1.4;
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.moveTo(birdX, birdY);
+  ctx.lineTo(targetX, gapCenterY);
+  ctx.stroke();
+
+  // Subtle top & bottom clearance guides
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.28)";
   ctx.lineWidth = 1;
   ctx.setLineDash([2, 4]);
   ctx.beginPath();
@@ -1756,75 +1760,34 @@ function drawAiVisionOverlay(world) {
   ctx.moveTo(birdX, birdY);
   ctx.lineTo(nextPipe.x + 4, nextPipe.gapY + nextPipe.gap - 2);
   ctx.stroke();
-
-  // Primary animated sightline beam
-  ctx.strokeStyle = accent;
-  ctx.globalAlpha = 0.85;
-  ctx.lineWidth = 1.6;
-  ctx.setLineDash([5, 4]);
-  ctx.lineDashOffset = -t * 36;
-  ctx.beginPath();
-  ctx.moveTo(birdX, birdY);
-  ctx.lineTo(targetX, gapCenterY);
-  ctx.stroke();
   ctx.setLineDash([]);
-
-  // Flowing sensor data pulses traveling from bird to gap center
-  for (let i = 0; i < 3; i += 1) {
-    const p = (t * 1.4 + i / 3) % 1;
-    const px = lerp(birdX, targetX, p);
-    const py = lerp(birdY, gapCenterY, p);
-    ctx.fillStyle = "#ffffff";
-    ctx.globalAlpha = Math.sin(p * Math.PI) * 0.9;
-    ctx.beginPath();
-    ctx.arc(px, py, 2.2, 0, Math.PI * 2);
-    ctx.fill();
-  }
   ctx.globalAlpha = 1;
 
-  // Animated rotating cyber target reticle at gap center
+  // Clean rotating target reticle at gap center
   ctx.save();
   ctx.translate(targetX, gapCenterY);
-  const pulse = 1 + Math.sin(t * 7) * 0.12;
+  const pulse = 1 + Math.sin(t * 6) * 0.1;
 
-  // Outer rotating segmented lock ring
   ctx.save();
-  ctx.rotate(t * 2.2);
+  ctx.rotate(t * 1.8);
   ctx.strokeStyle = accent;
-  ctx.lineWidth = 1.6;
+  ctx.lineWidth = 1.5;
   for (let a = 0; a < 4; a += 1) {
     ctx.beginPath();
-    ctx.arc(0, 0, 10.5 * pulse, a * (Math.PI / 2) + 0.25, a * (Math.PI / 2) + 1.15);
+    ctx.arc(0, 0, 9.5 * pulse, a * (Math.PI / 2) + 0.3, a * (Math.PI / 2) + 1.1);
     ctx.stroke();
   }
   ctx.restore();
 
-  // Inner glowing target core
-  ctx.fillStyle = aligned ? "rgba(52, 211, 153, 0.32)" : "rgba(56, 189, 248, 0.28)";
+  ctx.fillStyle = aligned ? "rgba(52, 211, 153, 0.28)" : "rgba(56, 189, 248, 0.24)";
   ctx.beginPath();
-  ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
+  ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = "#ffffff";
   ctx.beginPath();
-  ctx.arc(0, 0, 2.4, 0, Math.PI * 2);
+  ctx.arc(0, 0, 2.2, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
-
-  // Live compact HUD readout pill beside reticle
-  const tagText = aligned ? `${dx}px · LOCKED` : `${dx}px · ${dy > 0 ? "↓" : "↑"}${Math.abs(dy)}`;
-  ctx.font = '700 8px "JetBrains Mono", monospace';
-  const tw = ctx.measureText(tagText).width + 10;
-  const tagX = clamp(targetX - tw / 2, 8, GAME.width - tw - 8);
-  const tagY = clamp(gapCenterY - 24, 62, GAME.height - GAME.floorHeight - 24);
-  roundRectPath(ctx, tagX, tagY, tw, 14, 5);
-  ctx.fillStyle = "rgba(12, 28, 42, 0.78)";
-  ctx.fill();
-  ctx.strokeStyle = accent;
-  ctx.lineWidth = 1;
-  ctx.stroke();
-  ctx.fillStyle = "#f8fafc";
-  ctx.textAlign = "center";
-  ctx.fillText(tagText, tagX + tw / 2, tagY + 10);
 
   ctx.restore();
 }
